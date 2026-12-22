@@ -1,4 +1,5 @@
-"""The terminal app: ``setup`` asks for the network once, ``show`` draws its code, ``forget`` deletes it."""
+"""The terminal app: ``setup`` asks for the network once, ``show`` draws its code, ``tv`` puts it on a TV, ``forget``
+deletes the network."""
 
 from __future__ import annotations
 
@@ -8,11 +9,14 @@ import io
 import locale
 import os
 import shutil
+import signal
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from importlib.metadata import version
 
 from . import InvalidNetwork, Network, store
+from .tv import TV, TVError, at, find, showing
 
 _ENGLISH = {
     "intro": "Set up the Wi-Fi your guests will join.\nThe password stays in this computer's own password store.\n",
@@ -30,6 +34,19 @@ _ENGLISH = {
     "no_terminal": "The code contains the Wi-Fi password, so it is only shown in a terminal window.",
     "no_store": "This computer's password store could not be used, so nothing was saved or read.",
     "no_app": 'The terminal app is not installed. Install the package as "haze-wifi[app]".',
+    "tv_terminal": "Run this in a terminal window: it waits for Enter to take the code down.",
+    "tv_search": "Looking for your TV...",
+    "tv_none": "No TV with Google TV, Android TV or Chromecast was found. Turn the TV on and press Enter to look\n"
+    "again, type its IP address, or type q to quit: ",
+    "tv_which": "Which TV? Type its number: ",
+    "tv_open": "{app} is open on {tv}. The code will close it. Press Enter to go on, or type q to quit: ",
+    "tv_sending": "Sending the code to {tv}. This can take half a minute.",
+    "tv_shown": "The code for {name} is on {tv}. It goes away by itself after 10 minutes.",
+    "tv_close": "Press Enter to take it down now.",
+    "tv_closed": "The code is off the TV.",
+    "tv_unsure": "{tv} did not confirm that the code is gone. Look at the TV and close it there with the remote.",
+    "tv_unreachable": "{tv} did not answer. Check that it is on and on the same network as this computer.",
+    "tv_refused": "{tv} did not show the code. Close the app that is open on it and try again.",
     "forgotten": "The saved network is deleted.",
     "nothing": "There was no saved network.",
     "leave": "Press Enter to close this window.",
@@ -50,6 +67,19 @@ _TURKISH = {
     "no_terminal": "Kodun içinde Wi-Fi şifresi var, bu yüzden yalnızca terminal penceresinde gösterilir.",
     "no_store": "Bu bilgisayarın şifre kasası kullanılamadı, hiçbir şey kaydedilmedi ya da okunmadı.",
     "no_app": 'Terminal uygulaması kurulu değil. Paketi "haze-wifi[app]" olarak kurun.',
+    "tv_terminal": "Bunu terminal penceresinde çalıştırın: kodu kaldırmak için Enter'ı bekler.",
+    "tv_search": "Televizyonunuz aranıyor...",
+    "tv_none": "Google TV, Android TV ya da Chromecast'li televizyon bulunamadı. Televizyonu açıp yeniden aramak için\n"
+    "Enter'a basın, IP adresini yazın ya da çıkmak için q yazın: ",
+    "tv_which": "Hangi televizyon? Numarasını yazın: ",
+    "tv_open": "{tv} ekranında {app} açık. Kod gelince kapanır. Devam için Enter'a basın, çıkmak için q yazın: ",
+    "tv_sending": "Kod gönderiliyor: {tv}. Yarım dakika sürebilir.",
+    "tv_shown": "{name} ağının kodu ekranda: {tv}. 10 dakika sonra kendiliğinden kalkar.",
+    "tv_close": "Hemen kaldırmak için Enter'a basın.",
+    "tv_closed": "Kod televizyondan kalktı.",
+    "tv_unsure": "Kodun kalktığı doğrulanamadı: {tv}. Televizyona bakın, kod duruyorsa kumandayla kapatın.",
+    "tv_unreachable": "{tv} cevap vermedi. Açık olduğuna ve bu bilgisayarla aynı ağda olduğuna bakın.",
+    "tv_refused": "{tv} kodu göstermedi. Üzerinde açık olan uygulamayı kapatıp tekrar deneyin.",
     "forgotten": "Kayıtlı ağ silindi.",
     "nothing": "Kayıtlı ağ yoktu.",
     "leave": "Pencereyi kapatmak için Enter'a basın.",
@@ -139,6 +169,102 @@ def show(texts: dict[str, str]) -> int:
     return 0
 
 
+def _choose_tv(texts: dict[str, str]) -> TV | None:
+    print(texts["tv_search"])
+    found = find()
+    while not found:
+        answer = input(texts["tv_none"]).strip()
+        if answer.lower() == "q":
+            return None
+        if answer:
+            tv = at(answer)
+            found = [tv] if tv else []
+        else:
+            print(texts["tv_search"])
+            found = find()
+    if len(found) == 1:
+        return found[0]
+    for number, tv in enumerate(found, 1):
+        print(f"{number}. {tv.name} ({tv.address})")
+    while True:
+        answer = input(texts["tv_which"]).strip()
+        if answer.isdecimal() and 0 < int(answer) <= len(found):
+            return found[int(answer) - 1]
+
+
+@contextmanager
+def _when_closed(take_down: Callable[[], None]) -> Iterator[None]:
+    """Calls ``take_down`` when the user closes the window: the program ends then without another word."""
+    if sys.platform != "win32":
+
+        def leave(*_: object) -> None:
+            raise KeyboardInterrupt
+
+        before = {name: signal.signal(name, leave) for name in (signal.SIGHUP, signal.SIGTERM)}
+        try:
+            yield
+        finally:
+            for name, handler in before.items():
+                signal.signal(name, handler)
+        return
+    import ctypes
+
+    def closing(event: int) -> int:
+        if event < 2:  # Ctrl+C and Ctrl+Break are Python's
+            return 0
+        take_down()
+        return 1
+
+    handler = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint32)(closing)
+    kernel = ctypes.windll.kernel32
+    kernel.SetConsoleCtrlHandler(handler, True)
+    try:
+        yield
+    finally:
+        kernel.SetConsoleCtrlHandler(handler, False)
+
+
+def _put_on(texts: dict[str, str], network: Network, tv: TV, interrupt: bool) -> None:
+    print(texts["tv_sending"].format(tv=tv.name))
+    shown = showing(network, tv, seconds=600, interrupt=interrupt)
+    try:
+        # Outermost, so that closing the window also works while the code is on its way or being taken down.
+        with _when_closed(shown.close), shown:
+            print(texts["tv_shown"].format(name=network.name, tv=tv.name))
+            input(texts["tv_close"])
+    finally:
+        if shown.removed is False:
+            print(texts["tv_unsure"].format(tv=tv.name))
+    if shown.removed:
+        print(texts["tv_closed"])
+
+
+def show_on_tv(texts: dict[str, str]) -> int:
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print(texts["tv_terminal"], file=sys.stderr)
+        return 1
+    network = store.load()
+    if network is None:
+        print(texts["none"].format(setup=_setup_name()))
+        return 1
+    tv = _choose_tv(texts)
+    if tv is None:
+        return 0
+    try:
+        try:
+            _put_on(texts, network, tv, interrupt=False)
+        except TVError as error:
+            if error.reason != "busy":
+                raise
+            if input(texts["tv_open"].format(app=error.app, tv=tv.name)).strip().lower() == "q":
+                return 0
+            _put_on(texts, network, tv, interrupt=True)
+    except TVError as error:
+        print(texts["tv_refused" if error.reason == "refused" else "tv_unreachable"].format(tv=tv.name))
+        return 1
+    return 0
+
+
 def _ask(texts: dict[str, str]) -> Network:
     while True:
         name = input(texts["name"])
@@ -179,7 +305,7 @@ def forget(texts: dict[str, str]) -> int:
     return 0
 
 
-_COMMANDS = {"show": show, "setup": setup, "forget": forget}
+_COMMANDS = {"show": show, "tv": show_on_tv, "setup": setup, "forget": forget}
 
 
 def _run(command: str, texts: dict[str, str]) -> int:
@@ -204,7 +330,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     texts = _texts()
     try:
         code = _run(command, texts)
-        if _own_window() and (code or command != "show"):
+        if _own_window() and (code or command not in ("show", "tv")):
             input(texts["leave"])
     except (KeyboardInterrupt, EOFError):
         print()
@@ -214,3 +340,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
 
 def setup_main() -> int:
     return main(["setup"])
+
+
+def tv_main() -> int:
+    return main(["tv"])

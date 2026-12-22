@@ -14,33 +14,11 @@ Misafir telefonun kamerasını ekrana tutar ve bağlanır. Kimse şifre okumaz, 
 - Kodu gösterecek bir asistan ya da ev ekranı yapıyorsanız
 - Şifre kendi bilgisayarınızda kalsın istiyorsanız
 
-## Kendi asistanınızda ya da programınızda
-
-Python 3.10 ya da üstü:
-
-```sh
-pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.0"
-```
-
-```python
-from haze_wifi import Network
-
-network = Network("Misafir", password)   # şifreyi sırlarınızı tuttuğunuz yerden okuyun
-picture = network.png()                  # bellekte PNG: televizyon, web sayfası ya da sohbet kartı için
-```
-
-- `Network` ayrıca `security="open"` ya da `"WEP"` ve `hidden=True` alır. Var olamayacak bir ağ `InvalidNetwork` hatası
-  verir; `reason` alanı `name`, `password` ya da `security` olur.
-- `network.rows()` kodu koyu ve açık satırlar olarak verir, kendiniz çizebilirsiniz.
-- **Kodun içinde şifre vardır.** Resmi ekrana verin; yapay zekâ modeline, loga ya da dosyaya vermeyin.
-
-Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor.
-
-## Asistan olmadan
+## Bilgisayarınızda kullanın
 
 ### Windows
 
-[Son sürümden](https://github.com/yarimbyte/haze-wifi/releases/latest) iki dosyayı indirin.
+[Son sürümden](https://github.com/yarimbyte/haze-wifi/releases/latest) `HazeWifiSetup.exe` ve `HazeWifi.exe` dosyalarını indirin.
 
 1. `HazeWifiSetup.exe` dosyasını bir kez açın. Ağ adını ve şifreyi sorar.
 2. Misafir gelince `HazeWifi.exe` dosyasını açın.
@@ -56,16 +34,83 @@ curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWif
 ./haze-wifi/haze-wifi
 ```
 
+### Televizyonda
+
+Google TV'li, Android TV'li ya da Chromecast'li, bilgisayarla aynı ağdaki televizyonlar için. Televizyona bir şey
+kurulmaz.
+
+1. Ağınızı bir kez `HazeWifiSetup.exe` ile, Mac'te `./haze-wifi/haze-wifi setup` ile kaydedin.
+2. Televizyonu açın, sonra aynı sürümdeki `HazeWifiTV.exe` dosyasını açın. Mac'te `./haze-wifi/haze-wifi tv` yazın.
+
+Televizyonu bulur ve kodu birkaç saniyede ekrana getirir. Enter'a basınca ya da pencereyi
+kapatınca kod kalkar. Program açık kaldıkça 10 dakika sonra kendiliğinden de kalkar. Televizyonda bir uygulama açıksa kapatmadan önce sorar.
+
+Chromecast'i olmayan Samsung ya da LG gibi bir televizyonda bilgisayarı HDMI kablosuyla bağlayın ya da ekranını yansıtın,
+sonra kodu her zamanki gibi açın.
+
 ### Bilmekte fayda var
 
 - Şifre Windows Credential Manager'da ya da Mac'in Keychain'inde durur, dosyaya yazılmaz.
 - Kod Enter'a basınca silinir, ekran geçmişinde kalmaz.
-- Kod yalnızca terminal penceresinde görünür. Çıktıyı başka bir program okursa kod verilmez.
+- Kod bilgisayarda yalnızca terminal penceresinde görünür. Çıktıyı başka bir program okursa kod verilmez.
 - Programlar WPA, WPA2, WPA3 ve şifresiz ağları bilir. Eski WEP ağı için Python paketini kullanın.
-- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.1.0"` aynı uygulamayı
+- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.0"` aynı uygulamayı
   `haze-wifi` komutu olarak kurar.
 - `HazeWifi.exe forget` kayıtlı ağı siler.
-- İnternete ya da ağa bağlanmaz. Misafir ağınızı kullanın: kodu okutan şifreyi de görebilir.
+- `HazeWifi.exe` ağa bağlanmaz. `HazeWifiTV.exe` yalnızca kendi ağınızdaki cihazlarla konuşur; televizyon kodu Google'ın
+  resim uygulamasıyla gösterir ve bu uygulamayı internetten alabilir.
+- Misafir ağınızı kullanın: kodu okutan şifreyi de görebilir.
+
+## Kendi yapay zekâ asistanınıza ekleyin
+
+Python 3.10 ya da üstüyle kendi yazdığınız asistanlar için. Resim gösterecek bir yeriniz olmalı: televizyon, tablet, web
+sayfası.
+
+1. Paketi kurun:
+
+   ```sh
+   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.0"
+   ```
+
+2. Tek bir fonksiyon yazın. `read_password` ve `show_picture` sizin: sırlarınızı tuttuğunuz yer ve ekranınız.
+
+   ```python
+   from haze_wifi import Network
+
+
+   def show_guest_wifi():
+       """Misafir Wi-Fi kodunu ekranda gösterir. Misafir Wi-Fi isteyince kullan."""
+       network = Network("Misafir", read_password())
+       show_picture(network.png())  # bellekte PNG
+       return "Kod ekranda."
+   ```
+
+3. Fonksiyonu yapay zekâ modelinize araç (tool) olarak verin; nasıl verileceği kullandığınız kütüphanede yazar. Biri
+   "misafire Wi-Fi lazım" deyince model bu fonksiyonu çağırır.
+
+**Kodun içinde şifre vardır.** Fonksiyon resmi ekrana, modele ise yalnızca bir cümle verir. Resmi modele, loga ya da
+dosyaya vermeyin.
+
+- `Network` ayrıca `security="open"` ya da `"WEP"` ve `hidden=True` alır. Var olamayacak bir ağ `InvalidNetwork` hatası
+  verir; `reason` alanı `name`, `password` ya da `security` olur.
+- `network.rows()` kodu koyu ve açık satırlar olarak verir, kendiniz çizebilirsiniz.
+
+Ekranınız Google TV'li, Android TV'li ya da Chromecast'li bir televizyonsa `show_picture` işini de paket yapabilir:
+
+```python
+from haze_wifi import tv
+
+for home_tv in tv.find()[:1]:
+    with tv.showing(network, home_tv, seconds=120) as shown:
+        shown.ended.wait()  # iki dakika televizyonda kalır, sonra kalkar
+```
+
+Bunu asistanınızın arka planında çalıştırın, cevap beklemesin; ama bitmesine izin verin: zorla kapatılan program kodu
+televizyonda bırakır. Televizyon kodun kalktığını doğrulayınca `shown.removed` değeri `True` olur. Kod ekrana gelmezse nedenini `tv.TVError` söyler:
+`unreachable`, `refused` ya da `busy` (televizyonda bir uygulama açık ve `interrupt=True` verilmemiş).
+
+Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor. Resmi ekrana koyan televizyon uygulaması bize ait, bu
+projenin parçası değil.
 
 ## Fikrin videosu
 
