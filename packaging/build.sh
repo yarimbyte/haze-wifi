@@ -27,8 +27,9 @@ case "$(uname -s)" in
     *)
         build HazeWifi packaging/show.py
         build HazeWifiSetup packaging/setup.py
+        build HazeWifiTV packaging/tv.py
         PYTHONUTF8=1 python packaging/notices.py > out/assets/THIRD-PARTY-NOTICES-Windows.txt
         check ./out/dist/HazeWifi.exe
-        cp out/dist/HazeWifi.exe out/dist/HazeWifiSetup.exe out/assets/
+        cp out/dist/HazeWifi.exe out/dist/HazeWifiSetup.exe out/dist/HazeWifiTV.exe out/assets/
         ;;
 esac
