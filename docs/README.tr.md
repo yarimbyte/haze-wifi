@@ -42,8 +42,8 @@ kurulmaz.
 1. Ağınızı bir kez `HazeWifiSetup.exe` ile, Mac'te `./haze-wifi/haze-wifi setup` ile kaydedin.
 2. Televizyonu açın, sonra aynı sürümdeki `HazeWifiTV.exe` dosyasını açın. Mac'te `./haze-wifi/haze-wifi tv` yazın.
 
-Televizyonu bulur ve kodu birkaç saniyede ekrana getirir. Enter'a basınca kod kalkar, basmazsanız 10 dakika sonra
-kendiliğinden kalkar. Televizyonda bir uygulama açıksa kapatmadan önce sorar.
+Televizyonu bulur ve kodu birkaç saniyede ekrana getirir. Enter'a basınca ya da pencereyi
+kapatınca kod kalkar. Program açık kaldıkça 10 dakika sonra kendiliğinden de kalkar. Televizyonda bir uygulama açıksa kapatmadan önce sorar.
 
 Chromecast'i olmayan Samsung ya da LG gibi bir televizyonda bilgisayarı HDMI kablosuyla bağlayın ya da ekranını yansıtın,
 sonra kodu her zamanki gibi açın.
@@ -100,11 +100,13 @@ Ekranınız Google TV'li, Android TV'li ya da Chromecast'li bir televizyonsa `sh
 ```python
 from haze_wifi import tv
 
-with tv.showing(network, tv.find()[0], seconds=120) as shown:
-    shown.ended.wait()  # iki dakika televizyonda kalır, sonra kalkar
+for home_tv in tv.find()[:1]:
+    with tv.showing(network, home_tv, seconds=120) as shown:
+        shown.ended.wait()  # iki dakika televizyonda kalır, sonra kalkar
 ```
 
-Bunu asistanınızın arka planında çalıştırın, cevap beklemesin. Kod ekrana gelmezse nedenini `tv.TVError` söyler:
+Bunu asistanınızın arka planında çalıştırın, cevap beklemesin; ama bitmesine izin verin: zorla kapatılan program kodu
+televizyonda bırakır. Televizyon kodun kalktığını doğrulayınca `shown.removed` değeri `True` olur. Kod ekrana gelmezse nedenini `tv.TVError` söyler:
 `unreachable`, `refused` ya da `busy` (televizyonda bir uygulama açık ve `interrupt=True` verilmemiş).
 
 Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor. Resmi ekrana koyan televizyon uygulaması bize ait, bu

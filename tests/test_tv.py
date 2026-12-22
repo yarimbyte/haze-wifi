@@ -29,6 +29,7 @@ class FakeTV:
 
     def __init__(self, app=None, launch=True, load="PAUSED", closing=0, deaf=0):
         self.app, self.launch, self.load = app, launch, load
+        self.stuck, self.cancels, self.slow = False, False, 0
         self.closing, self.deaf = closing, deaf  # how many launches fail and how many pictures get no answer
         self.seen, self.sockets = [], []
         self.pong = threading.Event()
@@ -47,7 +48,16 @@ class FakeTV:
                 threading.Thread(target=self._serve, args=(sock,), daemon=True).start()
 
     def close(self):
-        for sock in (self.server, *self.sockets):
+        with contextlib.suppress(OSError):
+            self.server.shutdown(socket.SHUT_RDWR)  # Linux would let the waiting accept() take one more
+        self.server.close()
+        self.drop()
+
+    def drop(self):
+        """Every connection breaks, as when the TV's Wi-Fi is gone for a moment."""
+        for sock in self.sockets:
+            with contextlib.suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
             sock.close()
 
     def tell(self, space, payload, source="receiver-0"):
@@ -71,6 +81,9 @@ class FakeTV:
                     self._answer(tv._unpack(data[4:size]))
                     data = data[size:]
 
+    def _open(self, message):
+        self.app = {"appId": message["appId"], "displayName": "Receiver", "sessionId": "s", "transportId": "t"}
+
     def _answer(self, message):
         self.seen.append(message)
         kind, request = message["type"], message.get("requestId")
@@ -87,8 +100,10 @@ class FakeTV:
             if self.closing:
                 self.closing -= 1
                 self.tell(tv._RECEIVER_SPACE, {"type": "LAUNCH_ERROR", "requestId": request, "reason": "SYSTEM_ERROR"})
+            elif self.slow:
+                threading.Timer(self.slow, self._open, (message,)).start()
             elif self.launch:
-                self.app = {"appId": message["appId"], "displayName": "Receiver", "sessionId": "s", "transportId": "t"}
+                self._open(message)
                 self.status(request)
             else:
                 self.tell(tv._RECEIVER_SPACE, {"type": "LAUNCH_ERROR", "requestId": request, "reason": "NOT_FOUND"})
@@ -96,11 +111,13 @@ class FakeTV:
             if self.deaf:
                 self.deaf -= 1
             elif self.load:
+                if self.cancels:
+                    self.tell(tv._MEDIA, {"type": "LOAD_CANCELLED", "requestId": request - 1}, "t")
                 self.tell(tv._MEDIA, {"type": "MEDIA_STATUS", "status": [{"playerState": "IDLE"}]}, "t")
                 self.tell(tv._MEDIA, {"type": "MEDIA_STATUS", "status": [{"playerState": self.load}]}, "t")
             else:
                 self.tell(tv._MEDIA, {"type": "LOAD_FAILED", "requestId": request}, "t")
-        elif kind == "STOP" and self.app and self.app["sessionId"] == message["sessionId"]:
+        elif kind == "STOP" and not self.stuck and self.app and self.app["sessionId"] == message["sessionId"]:
             self.app = None
             self.status(request)
 
@@ -174,26 +191,123 @@ class ShowingTest(unittest.TestCase):
         with mock.patch.object(tv, "_AGAIN_SECONDS", 0.2), tv.showing(NETWORK, HOME):
             self.assertEqual(fake.types().count("LOAD"), 2)
 
+    @mock.patch.object(tv, "_LATE_SECONDS", 0.3)
     def test_a_tv_that_refuses(self):
         fake = self.fake(launch=False)
         self.refused("refused")
         fake.launch, fake.load = True, None
         self.refused("refused")
-        time.sleep(0.2)
         self.assertIsNone(fake.app)
 
     def test_a_tv_that_is_silent_or_gone(self):
+        self.impatient()
         fake = self.fake()
-        with mock.patch.object(tv, "_ANSWER_SECONDS", 0.2), mock.patch.object(fake, "_answer"):
+        with mock.patch.object(fake, "_answer"):
             self.refused("unreachable")
         fake.close()
         self.refused("unreachable")
 
-    def test_a_tv_switched_off_while_the_code_is_up(self):
+    def impatient(self):
+        for name, value in (
+            ("_TAKE_DOWN_SECONDS", 0.5),
+            ("_RETRY_SECONDS", 0.05),
+            ("_ANSWER_SECONDS", 0.3),
+            ("_LATE_SECONDS", 0.3),
+        ):
+            patch = mock.patch.object(tv, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_a_broken_connection_does_not_leave_the_code_behind(self):
         fake = self.fake()
         with tv.showing(NETWORK, HOME) as shown:
-            fake.sockets[-1].shutdown(socket.SHUT_RDWR)
+            fake.drop()
             self.assertTrue(shown.ended.wait(5))
+            self.assertIsNone(fake.app)
+        self.assertIs(shown.removed, True)
+
+    def test_a_removal_the_tv_does_not_confirm_is_not_claimed(self):
+        self.impatient()
+        for trouble in ("stuck", "gone"):
+            fake = self.fake()
+            with self.subTest(trouble), tv.showing(NETWORK, HOME) as shown:
+                if trouble == "stuck":
+                    fake.stuck = True
+                else:
+                    fake.close()
+            self.assertIs(shown.removed, False)
+
+    def test_an_odd_message_takes_the_code_down(self):
+        deep = '{"type": "X", "a": ' + "[" * 100000 + "]" * 100000 + "}"
+        apps = '{"type": "RECEIVER_STATUS", "status": {"applications": 5}}'
+        for text in ("{", "[]", deep, apps, '{"type": "RECEIVER_STATUS", "status": 5}'):
+            fake = self.fake()
+            with self.subTest(text[:60]), tv.showing(NETWORK, HOME) as shown:
+                fake.sockets[-1].sendall(tv._pack("receiver-0", "sender-0", tv._RECEIVER_SPACE, text))
+                self.assertTrue(shown.ended.wait(5))
+                self.assertIsNone(fake.app)
+                self.assertIs(shown.removed, True)
+
+    def test_leaving_while_the_code_is_on_its_way(self):
+        for options, late in (({"deaf": 99}, 10), ({"closing": 99}, 0.3), ({}, 10)):
+            fake = self.fake(**options)
+            fake.slow = 0 if options else 0.7  # the app opens after the user has left
+            patch = mock.patch.object(tv, "_LATE_SECONDS", late)
+            patch.start()
+            self.addCleanup(patch.stop)
+            shown = tv.showing(NETWORK, HOME)
+            wanted = "LOAD" if "deaf" in options else "LAUNCH"
+
+            def leave(fake=fake, shown=shown, wanted=wanted):
+                while wanted not in fake.types():
+                    time.sleep(0.01)
+                shown.close()
+
+            leaving = threading.Thread(target=leave)
+            leaving.start()
+            with self.subTest(wanted), self.assertRaises(tv.TVError), shown:
+                self.fail("the code counts as shown")
+            leaving.join()
+            self.assertIsNone(fake.app)
+            self.assertIs(shown.removed, True)
+
+    def test_a_second_ctrl_c_waits_for_the_removal(self):
+        fake = self.fake()
+        shown = tv.showing(NETWORK, HOME)
+        with self.assertRaises(KeyboardInterrupt), shown:
+            wait, presses = shown.ended.wait, iter((KeyboardInterrupt, KeyboardInterrupt))
+
+            def interrupted(seconds):
+                if press := next(presses, None):
+                    raise press
+                return wait(seconds)
+
+            shown.ended.wait = interrupted
+        self.assertIsNone(fake.app)
+
+    def test_a_late_answer_to_the_first_picture_is_no_refusal(self):
+        fake = self.fake(deaf=1)
+        fake.cancels = True
+        with mock.patch.object(tv, "_AGAIN_SECONDS", 0.2), tv.showing(NETWORK, HOME):
+            self.assertEqual(fake.app["sessionId"], "s")
+
+    def test_a_picture_of_someone_else_is_not_taken_for_ours(self):
+        other = {"appId": tv._PICTURE_APP, "displayName": "Receiver", "sessionId": "o", "transportId": "o"}
+        fake = self.fake(app=other)
+        self.assertEqual(self.refused("busy").app, "Receiver")
+        self.assertEqual(fake.app, other)
+        with tv.showing(NETWORK, HOME, interrupt=True):
+            self.assertEqual(fake.app["sessionId"], "s")
+
+    def test_the_code_only_goes_to_the_home_network(self):
+        for address in ("8.8.8.8", "tv.example.com", ""):
+            with self.subTest(address), self.assertRaises(ValueError):
+                tv.showing(NETWORK, tv.TV("x", address))
+
+    def test_closing_what_was_never_opened(self):
+        shown = tv.showing(NETWORK, HOME)
+        shown.close()
+        self.assertIsNone(shown.removed)
 
     def test_a_broken_message_is_an_error(self):
         whole = tv._pack("a", "b", "c", '{"type": "X"}')[4:]
@@ -272,7 +386,7 @@ class FindTest(unittest.TestCase):
             self.assertEqual(tv._neighbours(), {"192.168.50.2", "192.168.50.7", "192.168.50.8"})
 
     def test_looking_works_on_this_computer(self):
-        self.assertIsInstance(tv._answering(0.2) | tv._neighbours(), set)
+        self.assertIsInstance(tv._own_addresses() | tv._neighbours(), set)
 
 
 if __name__ == "__main__":

@@ -44,6 +44,7 @@ _ENGLISH = {
     "tv_shown": "The code for {name} is on {tv}. It goes away by itself after 10 minutes.",
     "tv_close": "Press Enter to take it down now.",
     "tv_closed": "The code is off the TV.",
+    "tv_unsure": "{tv} did not confirm that the code is gone. Look at the TV and close it there with the remote.",
     "tv_unreachable": "{tv} did not answer. Check that it is on and on the same network as this computer.",
     "tv_refused": "{tv} did not show the code. Close the app that is open on it and try again.",
     "forgotten": "The saved network is deleted.",
@@ -76,6 +77,7 @@ _TURKISH = {
     "tv_shown": "{name} ağının kodu ekranda: {tv}. 10 dakika sonra kendiliğinden kalkar.",
     "tv_close": "Hemen kaldırmak için Enter'a basın.",
     "tv_closed": "Kod televizyondan kalktı.",
+    "tv_unsure": "Kodun kalktığı doğrulanamadı: {tv}. Televizyona bakın, kod duruyorsa kumandayla kapatın.",
     "tv_unreachable": "{tv} cevap vermedi. Açık olduğuna ve bu bilgisayarla aynı ağda olduğuna bakın.",
     "tv_refused": "{tv} kodu göstermedi. Üzerinde açık olan uygulamayı kapatıp tekrar deneyin.",
     "forgotten": "Kayıtlı ağ silindi.",
@@ -224,10 +226,17 @@ def _when_closed(take_down: Callable[[], None]) -> Iterator[None]:
 
 def _put_on(texts: dict[str, str], network: Network, tv: TV, interrupt: bool) -> None:
     print(texts["tv_sending"].format(tv=tv.name))
-    with showing(network, tv, seconds=600, interrupt=interrupt) as shown, _when_closed(shown.close):
-        print(texts["tv_shown"].format(name=network.name, tv=tv.name))
-        input(texts["tv_close"])
-    print(texts["tv_closed"])
+    shown = showing(network, tv, seconds=600, interrupt=interrupt)
+    try:
+        # Outermost, so that closing the window also works while the code is on its way or being taken down.
+        with _when_closed(shown.close), shown:
+            print(texts["tv_shown"].format(name=network.name, tv=tv.name))
+            input(texts["tv_close"])
+    finally:
+        if shown.removed is False:
+            print(texts["tv_unsure"].format(tv=tv.name))
+    if shown.removed:
+        print(texts["tv_closed"])
 
 
 def show_on_tv(texts: dict[str, str]) -> int:

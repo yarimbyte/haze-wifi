@@ -10,6 +10,7 @@ import base64
 import http.client
 import ipaddress
 import json
+import os
 import re
 import socket
 import ssl
@@ -17,9 +18,8 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -40,6 +40,9 @@ _HEARTBEAT_SECONDS = 5.0
 _ANSWER_SECONDS = 8.0
 _LAUNCH_SECONDS = 25.0  # a TV that is just waking up takes its time
 _AGAIN_SECONDS = 3.0
+_LATE_SECONDS = 10.0  # an app that has not opened by then is not coming; measured: 2 to 6
+_TAKE_DOWN_SECONDS = 20.0
+_RETRY_SECONDS = 1.0
 _MAX_MESSAGE = 1 << 20
 _SCREEN_PIXELS = 1080
 
@@ -92,7 +95,7 @@ def at(address: str) -> TV | None:
         if not capabilities.get("display_supported", True):
             return None
         name = str(info.get("name", ""))
-    except (OSError, http.client.HTTPException, ValueError, AttributeError):
+    except (OSError, http.client.HTTPException, ValueError, AttributeError, RecursionError):
         name = ""  # it takes Cast connections, so it can still be tried
     finally:
         connection.close()
@@ -164,9 +167,11 @@ def _neighbours() -> set[str]:
             text = table.read_text()
         else:
             hidden = 0
-            if sys.platform == "win32":  # a program without a console would flash one
-                hidden = subprocess.CREATE_NO_WINDOW
-            command = ["arp", "-an" if sys.platform == "darwin" else "-a"]
+            # By its full path: a bare name would first be looked for next to this program, in the downloads.
+            command = ["/usr/sbin/arp", "-an"]
+            if sys.platform == "win32":
+                command = [str(Path(os.environ.get("SYSTEMROOT", "C:/Windows"), "System32", "arp.exe")), "-a"]
+                hidden = subprocess.CREATE_NO_WINDOW  # a program without a console would flash one
             run = subprocess.run(command, capture_output=True, timeout=10, creationflags=hidden)
             text = run.stdout.decode("ascii", "replace")
     except (OSError, subprocess.SubprocessError):
@@ -186,51 +191,213 @@ def _private(address: str) -> bool:
 
 
 class Showing:
-    """A code that is on the TV. ``ended`` is set once it is not there any more, whoever took it down."""
+    """A code on a TV, for as long as the ``with`` block runs. Made by :func:`showing`.
 
-    def __init__(self) -> None:
+    ``ended`` is set once the code is not there any more, whoever took it down. ``removed`` then says whether the TV
+    confirmed that: ``False`` means it could not be asked, and the code may still be on it. It is ``None`` while the
+    code is up, and when nothing was ever sent.
+    """
+
+    def __init__(self, network: Network, tv: TV, seconds: float, interrupt: bool) -> None:
         self.ended = threading.Event()
+        self.removed: bool | None = None
+        self._picture = _picture(network)
+        self._address = tv.address
+        self._seconds = seconds
+        self._interrupt = interrupt
+        self._ready = threading.Event()
         self._stop = threading.Event()
+        self._stopped_at = 0.0
+        self._until = 0.0
+        self._error: TVError | None = None
+        self._launched_at: float | None = None
+        self._opened = False
+        self._before: set[str] = set()
+        # One thread does all of it, from the first message to taking the code down: whatever interrupts the program's
+        # own thread, at any moment, cannot leave a step out.
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def __enter__(self) -> Showing:
+        self._thread.start()
+        try:
+            while not self._ready.wait(0.2):  # in short waits, or Windows would hold Ctrl+C back
+                pass
+        except BaseException:
+            self.close()
+            raise
+        if self._error is not None:
+            raise self._error
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
 
     def close(self) -> None:
         """Takes the code down and waits until that is done. Can be called more than once, and from any thread."""
-        self._stop.set()
-        self.ended.wait(_ANSWER_SECONDS * 2)
+        if not self._stop.is_set():
+            self._stopped_at = time.monotonic()
+            self._stop.set()
+        if self._thread.ident is None:
+            return
+        interrupted: BaseException | None = None
+        end = time.monotonic() + _TAKE_DOWN_SECONDS + 10
+        while True:
+            try:
+                while not self.ended.is_set() and time.monotonic() < end:
+                    self.ended.wait(0.2)
+                break
+            except KeyboardInterrupt as error:  # a second Ctrl+C must not leave the code behind
+                interrupted = error
+        if interrupted is not None:
+            raise interrupted
 
-
-@contextmanager
-def showing(network: Network, tv: TV, *, seconds: float = 600, interrupt: bool = False) -> Iterator[Showing]:
-    """The network's code on ``tv`` for as long as the block runs, ``seconds`` at most: it contains the password.
-
-    An app that is open on the TV is not closed unless ``interrupt`` is true: :class:`TVError` ``busy`` names it.
-    """
-    link = _Link(tv.address)
-    try:
-        link.connect(_RECEIVER)
-        app = _open_app(link.ask(_RECEIVER_SPACE, {"type": "GET_STATUS"}))
-        if app and not interrupt:
-            raise TVError("busy", app)
-        session, transport = _launch(link)
+    def _run(self) -> None:
         try:
-            link.connect(transport)
-            _load(link, transport, _picture(network))
-        except BaseException:
-            with suppress(OSError):
-                link.send(_RECEIVER_SPACE, {"type": "STOP", "sessionId": session, "requestId": link.next_id()})
-            raise
-    except (OSError, ValueError):
-        link.close()
-        raise TVError("unreachable") from None
-    except BaseException:
-        link.close()
-        raise
-    shown = Showing()
-    until = time.monotonic() + seconds
-    threading.Thread(target=_keep, args=(link, session, transport, shown, until), daemon=True).start()
-    try:
-        yield shown
-    finally:
-        shown.close()
+            link = _Link(self._address)
+            try:
+                self._put_up(link)
+                self._until = time.monotonic() + self._seconds
+                self._ready.set()
+                self._stay(link)
+            finally:
+                link.close()
+        except TVError as error:
+            self._error = error
+        except Exception:  # whatever a TV answers, the code has to come down
+            self._error = TVError("unreachable")
+        if self._launched_at is not None:
+            self.removed = self._take_down()
+        self._ready.set()
+        self.ended.set()
+
+    def _put_up(self, link: _Link) -> None:
+        link.connect(_RECEIVER)
+        apps = _applications(link.ask(_RECEIVER_SPACE, {"type": "GET_STATUS"}))
+        open_app = next((app for app in apps if not app.get("isIdleScreen")), None)
+        if open_app is not None and not self._interrupt:
+            raise TVError("busy", _printable(str(open_app.get("displayName", ""))) or "?")
+        self._before = {str(app.get("sessionId")) for app in apps}
+        for app in apps:
+            if app.get("appId") == _PICTURE_APP:  # someone else's picture: ours gets a session of its own
+                link.send(
+                    _RECEIVER_SPACE, {"type": "STOP", "sessionId": app.get("sessionId"), "requestId": link.next_id()}
+                )
+        transport = self._launch(link)
+        link.connect(transport)
+        self._load(link, transport)
+
+    def _ours(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        return [
+            app
+            for app in _applications(message)
+            if app.get("appId") == _PICTURE_APP and str(app.get("sessionId")) not in self._before
+        ]
+
+    def _next(self, link: _Link, end: float) -> dict[str, Any] | None:
+        """The next message, or ``None`` when none came by ``end`` or the code is not wanted any more."""
+        while not self._stop.is_set() and (now := time.monotonic()) < end:
+            message = link.receive(min(end, now + 0.2))
+            if message is not None:
+                return message
+        return None
+
+    def _launch(self, link: _Link) -> str:
+        launch = {"type": "LAUNCH", "appId": _PICTURE_APP}
+        self._launched_at = time.monotonic()
+        link.send(_RECEIVER_SPACE, {**launch, "requestId": link.next_id()})
+        end = time.monotonic() + _LAUNCH_SECONDS
+        while (message := self._next(link, end)) is not None:
+            if message.get("type") == "LAUNCH_ERROR":
+                # What a TV says while it is still closing the app before: a second later it opens this one.
+                if message.get("reason") != "SYSTEM_ERROR":
+                    break
+                if self._stop.wait(1):
+                    break
+                self._launched_at = time.monotonic()
+                link.send(_RECEIVER_SPACE, {**launch, "requestId": link.next_id()})
+            for app in self._ours(message):
+                self._opened = True
+                if app.get("transportId"):
+                    return str(app["transportId"])
+        raise TVError("refused")
+
+    def _load(self, link: _Link, transport: str) -> None:
+        media = {"contentId": self._picture, "contentType": "image/png", "streamType": "NONE"}
+        end = time.monotonic() + _ANSWER_SECONDS
+        heard = False
+        while not heard and not self._stop.is_set() and time.monotonic() < end:
+            # An app that has only just opened can miss the first one.
+            request = link.next_id()
+            link.send(_MEDIA, {"type": "LOAD", "media": media, "autoplay": True, "requestId": request}, transport)
+            again = min(end, time.monotonic() + _AGAIN_SECONDS)
+            while (message := self._next(link, end if heard else again)) is not None:
+                failed = message.get("type") in ("LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST")
+                if failed and message.get("requestId") in (request, 0, None):  # not an older one that this one replaced
+                    raise TVError("refused")
+                states = _player_states(message)
+                # A picture is "paused" once it stands on the screen.
+                if "PAUSED" in states or "PLAYING" in states:
+                    return
+                heard = heard or bool(states)
+        raise TVError("refused")
+
+    def _stay(self, link: _Link) -> None:
+        """Keeps the connection alive until the code is not wanted any more, its time is over or it was replaced."""
+        beat = time.monotonic() + _HEARTBEAT_SECONDS
+        while not self._stop.is_set() and time.monotonic() < self._until:
+            message = self._next(link, min(beat, self._until))
+            if message is not None and message.get("type") == "RECEIVER_STATUS" and not self._ours(message):
+                return
+            if time.monotonic() >= beat:
+                link.send(_HEARTBEAT, {"type": "PING"})
+                beat = time.monotonic() + _HEARTBEAT_SECONDS
+
+    def _take_down(self) -> bool:
+        """Whether the TV confirmed that the code is gone. Always over a new connection: the first one may be broken.
+
+        A TV that cannot be reached is tried again, until the code's own time is over or, once it is not wanted any
+        more, for :data:`_TAKE_DOWN_SECONDS`.
+        """
+        end = max(self._until, time.monotonic() + _TAKE_DOWN_SECONDS)
+        while True:
+            try:
+                return self._stop_ours()
+            except Exception:  # as in _run: no answer may end this early
+                if self._stop.is_set():
+                    end = min(end, self._stopped_at + _TAKE_DOWN_SECONDS)
+                if time.monotonic() >= end:
+                    return False
+                time.sleep(_RETRY_SECONDS)
+
+    def _stop_ours(self) -> bool:
+        link = _Link(self._address)
+        try:
+            link.connect(_RECEIVER)
+            end = time.monotonic() + _ANSWER_SECONDS
+            while time.monotonic() < end:
+                ours = self._ours(link.ask(_RECEIVER_SPACE, {"type": "GET_STATUS"}))
+                if ours:
+                    self._opened = True
+                elif self._opened or time.monotonic() >= (self._launched_at or 0) + _LATE_SECONDS:
+                    return True  # before that, the app may still be on its way
+                for app in ours:
+                    stop = {"type": "STOP", "sessionId": app.get("sessionId"), "requestId": link.next_id()}
+                    link.send(_RECEIVER_SPACE, stop)
+                link.receive(time.monotonic() + 0.5)
+            raise TVError("unreachable")  # not yet, or it does not obey
+        finally:
+            link.close()
+
+
+def showing(network: Network, tv: TV, *, seconds: float = 600, interrupt: bool = False) -> Showing:
+    """The network's code on ``tv`` for as long as a ``with`` block runs, ``seconds`` at most: it contains the password.
+
+    An app that is open on the TV is not closed unless ``interrupt`` is true: :class:`TVError` ``busy`` names it. The
+    code only goes to an address of the home network; any other is a ``ValueError``.
+    """
+    if not _private(tv.address):
+        raise ValueError("not an address of the home network")
+    return Showing(network, tv, seconds, interrupt)
 
 
 def _picture(network: Network) -> str:
@@ -241,86 +408,23 @@ def _picture(network: Network) -> str:
 def _applications(message: dict[str, Any]) -> list[dict[str, Any]]:
     """The apps a RECEIVER_STATUS names. Other messages have a ``status`` too, of another kind."""
     status = message.get("status") if message.get("type") == "RECEIVER_STATUS" else None
-    applications = status.get("applications") if isinstance(status, dict) else None
-    return [entry for entry in applications or () if isinstance(entry, dict)]
-
-
-def _open_app(status: dict[str, Any]) -> str:
-    for entry in _applications(status):
-        if not entry.get("isIdleScreen"):
-            return _printable(str(entry.get("displayName", ""))) or "?"
-    return ""
-
-
-def _launch(link: _Link) -> tuple[str, str]:
-    launch = {"type": "LAUNCH", "appId": _PICTURE_APP}
-    link.send(_RECEIVER_SPACE, {**launch, "requestId": link.next_id()})
-    end = time.monotonic() + _LAUNCH_SECONDS
-    while (message := link.receive(end)) is not None:
-        if message.get("type") == "LAUNCH_ERROR":
-            # What a TV says while it is still closing the app before: a second later it opens this one.
-            if message.get("reason") != "SYSTEM_ERROR" or time.monotonic() + 1 > end:
-                break
-            time.sleep(1)
-            link.send(_RECEIVER_SPACE, {**launch, "requestId": link.next_id()})
-        for entry in _applications(message):
-            if entry.get("appId") == _PICTURE_APP and entry.get("transportId"):
-                return str(entry["sessionId"]), str(entry["transportId"])
-    raise TVError("refused")
-
-
-def _load(link: _Link, transport: str, picture: str) -> None:
-    media = {"contentId": picture, "contentType": "image/png", "streamType": "NONE"}
-    load = {"type": "LOAD", "media": media, "autoplay": True}
-    end = time.monotonic() + _ANSWER_SECONDS
-    heard = False
-    while not heard and time.monotonic() < end:
-        # An app that has only just opened can miss the first one.
-        link.send(_MEDIA, {**load, "requestId": link.next_id()}, transport)
-        again = min(end, time.monotonic() + _AGAIN_SECONDS)
-        while (message := link.receive(end if heard else again)) is not None:
-            if message.get("type") in ("LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST"):
-                raise TVError("refused")
-            states = _player_states(message)
-            # A picture is "paused" once it stands on the screen.
-            if "PAUSED" in states or "PLAYING" in states:
-                return
-            heard = heard or bool(states)
-    raise TVError("refused")
+    if not isinstance(status, dict):
+        if message.get("type") == "RECEIVER_STATUS":
+            raise ValueError("broken message")
+        return []
+    applications = status.get("applications", [])
+    if not isinstance(applications, list):
+        raise ValueError("broken message")
+    return [entry for entry in applications if isinstance(entry, dict)]
 
 
 def _player_states(message: dict[str, Any]) -> list[str]:
     status = message.get("status") if message.get("type") == "MEDIA_STATUS" else None
-    return [str(entry.get("playerState")) for entry in status or () if isinstance(entry, dict)]
-
-
-def _keep(link: _Link, session: str, transport: str, shown: Showing, end: float) -> None:
-    """Answers the TV while the code is up, then takes it down. Another app that replaced it by then is left alone."""
-    beat = time.monotonic() + _HEARTBEAT_SECONDS
-    try:
-        while not shown._stop.is_set() and time.monotonic() < end:
-            message = link.receive(time.monotonic() + 0.2)
-            if message is not None and message.get("type") == "RECEIVER_STATUS" and not _has(message, session):
-                return
-            if message is not None and message.get("type") == "CLOSE" and message["from"] == transport:
-                return
-            if time.monotonic() >= beat:
-                link.send(_HEARTBEAT, {"type": "PING"})
-                beat = time.monotonic() + _HEARTBEAT_SECONDS
-        link.send(_RECEIVER_SPACE, {"type": "STOP", "sessionId": session, "requestId": link.next_id()})
-        end = time.monotonic() + _ANSWER_SECONDS
-        while (message := link.receive(end)) is not None:
-            if message.get("type") in ("RECEIVER_STATUS", "INVALID_REQUEST") and not _has(message, session):
-                return
-    except (OSError, ValueError):
-        pass  # the TV is gone, and the code with it
-    finally:
-        link.close()
-        shown.ended.set()
-
-
-def _has(status: dict[str, Any], session: str) -> bool:
-    return any(entry.get("sessionId") == session for entry in _applications(status))
+    return (
+        [str(entry.get("playerState")) for entry in status if isinstance(entry, dict)]
+        if isinstance(status, list)
+        else []
+    )
 
 
 # ---- The connection ------------------------------------------------------------------------------------------------
@@ -368,7 +472,7 @@ class _Link:
         wanted = self.next_id()
         self.send(space, {**payload, "requestId": wanted})
         end = time.monotonic() + _ANSWER_SECONDS
-        while (message := self.receive(end)) is not None:
+        while time.monotonic() < end and (message := self.receive(end)) is not None:
             if message.get("requestId") == wanted:
                 return message
         raise TVError("unreachable")
@@ -460,7 +564,10 @@ def _unpack(body: bytes) -> dict[str, Any]:
             index += size
         else:
             raise ValueError("broken message")
-    message = json.loads(fields.get(6, b"{}"))
+    try:
+        message = json.loads(fields.get(6, b"{}"))
+    except RecursionError:
+        raise ValueError("broken message") from None
     if not isinstance(message, dict):
         raise ValueError("broken message")
     return {**message, "from": fields.get(2, b"").decode()}

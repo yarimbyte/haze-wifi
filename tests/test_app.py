@@ -1,5 +1,6 @@
 import contextlib
 import io
+import signal
 import sys
 import unittest
 from unittest import mock
@@ -100,20 +101,30 @@ class AppTest(unittest.TestCase):
         """Runs ``tv`` with what each search finds and how each try ends; gives the exit code, output and the tries."""
         tries, outcomes = [], iter(results)
 
-        @contextlib.contextmanager
-        def showing(network, tv, *, seconds, interrupt):
-            tries.append((network, tv, interrupt))
-            outcome = next(outcomes)
-            if isinstance(outcome, TVError):
-                raise outcome
-            yield mock.Mock()
+        class Showing:
+            removed = None
+
+            def __init__(self, network, tv, *, seconds, interrupt):
+                assert seconds == 600
+                tries.append((network, tv, interrupt))
+                self.outcome = next(outcomes)
+
+            def __enter__(self):
+                if isinstance(self.outcome, TVError):
+                    raise self.outcome
+
+            def __exit__(self, *_):
+                self.close()
+
+            def close(self):
+                self.removed = self.outcome == "shown"
 
         with (
             mock.patch.object(app, "find", side_effect=[list(tvs) for tvs in found]),
             mock.patch.object(
                 app, "at", side_effect=lambda address: TV(address, address) if address[0] == "1" else None
             ),
-            mock.patch.object(app, "showing", showing),
+            mock.patch.object(app, "showing", Showing),
         ):
             return *self.run_app("tv", answers=answers, **ends), tries
 
@@ -122,6 +133,7 @@ class AppTest(unittest.TestCase):
         code, output, tries = self.on_tv("")
         self.assertEqual((code, tries), (0, [(NETWORK, LIVING_ROOM, False)]))
         self.assertIn("Living room", output)
+        self.assertIn("off the TV", output)
         self.assertNotIn("example-pass", output)
         self.assertNotIn("▀", output)
 
@@ -151,6 +163,21 @@ class AppTest(unittest.TestCase):
             code, output, _ = self.on_tv(results=(TVError(reason),))
             self.assertEqual(code, 1)
             self.assertIn(text, output)
+
+    def test_tv_does_not_claim_a_removal_it_could_not_confirm(self):
+        store.save(NETWORK)
+        output = self.on_tv("", results=("lost",))[1]
+        self.assertIn("did not confirm", output)
+        self.assertNotIn("off the TV", output)
+
+    @unittest.skipIf(sys.platform == "win32", "Windows tells a closed window another way")
+    def test_a_closed_window_is_like_ctrl_c(self):
+        for name in ("SIGHUP", "SIGTERM"):
+            number = getattr(signal, name)
+            before = signal.getsignal(number)
+            with self.subTest(name), self.assertRaises(KeyboardInterrupt), app._when_closed(lambda: None):
+                signal.raise_signal(number)
+            self.assertEqual(signal.getsignal(number), before)
 
     def test_tv_needs_a_network_and_a_terminal(self):
         code, output, tries = self.on_tv()

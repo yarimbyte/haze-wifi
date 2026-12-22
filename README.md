@@ -41,8 +41,8 @@ For a TV with Google TV, Android TV or Chromecast, on the same network as the co
 1. Save your network once with `HazeWifiSetup.exe`, or `./haze-wifi/haze-wifi setup` on a Mac.
 2. Turn the TV on and open `HazeWifiTV.exe` from the same release, or run `./haze-wifi/haze-wifi tv` on a Mac.
 
-It finds the TV and puts the code on it in a few seconds. Press Enter to take it down; it goes away by itself after 10
-minutes. If an app is open on the TV, it asks before closing it.
+It finds the TV and puts the code on it in a few seconds. Press Enter or close the window to take it down;
+while the program is open, it also goes away by itself after 10 minutes. If an app is open on the TV, it asks before closing it.
 
 Another TV, such as Samsung or LG without Chromecast: connect the computer with an HDMI cable or mirror its screen, and
 open the code as usual.
@@ -98,11 +98,13 @@ If your screen is a TV with Google TV, Android TV or Chromecast, the package can
 ```python
 from haze_wifi import tv
 
-with tv.showing(network, tv.find()[0], seconds=120) as shown:
-    shown.ended.wait()  # two minutes on the TV, then it is taken down
+for home_tv in tv.find()[:1]:
+    with tv.showing(network, home_tv, seconds=120) as shown:
+        shown.ended.wait()  # two minutes on the TV, then it is taken down
 ```
 
-Run it in the background of your assistant, so that the answer does not wait for it. `tv.TVError` says why a code is not on
+Run it in the background of your assistant, so that the answer does not wait for it, but let it finish: a process that is
+killed leaves the code on the TV. `shown.removed` is `True` once the TV has confirmed that the code is gone. `tv.TVError` says why a code is not on
 the TV: `unreachable`, `refused` or `busy`, when an app is open there and `interrupt=True` was not given.
 
 Our own assistant shows its guest network on the TV with this package. The TV app that puts the picture on the screen is
