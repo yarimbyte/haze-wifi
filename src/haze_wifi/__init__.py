@@ -1,8 +1,9 @@
 """A QR code that lets a guest join a Wi-Fi network.
 
 :class:`Network` checks a network when it is made, so a code is never drawn for one no phone could join. Everything
-happens in memory: this package writes no file and no log, and opens no network connection. The code contains the
-password, so whoever can read the picture or the text can join; keep both out of logs and away from AI models.
+happens in memory: this package writes no file and no log, and only :mod:`haze_wifi.tv` opens a network connection. The
+code contains the password, so whoever can read the picture or the text can join; keep both out of logs and away from AI
+models.
 """
 
 from __future__ import annotations

@@ -5,8 +5,10 @@ import unittest
 from unittest import mock
 
 from haze_wifi import Network, app, store
+from haze_wifi.tv import TV, TVError
 
 NETWORK = Network("Guest", "example-pass")
+LIVING_ROOM = TV("Living room", "192.168.50.7")
 
 
 class Terminal(io.StringIO):
@@ -93,6 +95,70 @@ class AppTest(unittest.TestCase):
         code, output = self.run_app()
         self.assertEqual(code, 1)
         self.assertIn("haze-wifi setup", output)
+
+    def on_tv(self, *answers, found=((LIVING_ROOM,),), results=("shown",), **ends):
+        """Runs ``tv`` with what each search finds and how each try ends; gives the exit code, output and the tries."""
+        tries, outcomes = [], iter(results)
+
+        @contextlib.contextmanager
+        def showing(network, tv, *, seconds, interrupt):
+            tries.append((network, tv, interrupt))
+            outcome = next(outcomes)
+            if isinstance(outcome, TVError):
+                raise outcome
+            yield mock.Mock()
+
+        with (
+            mock.patch.object(app, "find", side_effect=[list(tvs) for tvs in found]),
+            mock.patch.object(
+                app, "at", side_effect=lambda address: TV(address, address) if address[0] == "1" else None
+            ),
+            mock.patch.object(app, "showing", showing),
+        ):
+            return *self.run_app("tv", answers=answers, **ends), tries
+
+    def test_tv_shows_the_code_until_enter(self):
+        store.save(NETWORK)
+        code, output, tries = self.on_tv("")
+        self.assertEqual((code, tries), (0, [(NETWORK, LIVING_ROOM, False)]))
+        self.assertIn("Living room", output)
+        self.assertNotIn("example-pass", output)
+        self.assertNotIn("▀", output)
+
+    def test_tv_asks_which_when_there_are_two(self):
+        store.save(NETWORK)
+        both = (LIVING_ROOM, TV("Bedroom", "192.168.50.8"))
+        self.assertEqual(self.on_tv("0", "x", "3", "2", "", found=(both,))[2][0][1].name, "Bedroom")
+
+    def test_tv_looks_again_or_takes_an_address(self):
+        store.save(NETWORK)
+        self.assertEqual(self.on_tv("", "", found=((), (LIVING_ROOM,)))[2][0][1], LIVING_ROOM)
+        self.assertEqual(self.on_tv("no", "192.168.50.9", "", found=((),))[2][0][1].address, "192.168.50.9")
+        code, _, tries = self.on_tv("q", found=((),))
+        self.assertEqual((code, tries), (0, []))
+
+    def test_tv_closes_an_open_app_only_after_a_yes(self):
+        store.save(NETWORK)
+        busy = TVError("busy", "YouTube")
+        code, _, tries = self.on_tv("", "", results=(busy, "shown"))
+        self.assertEqual((code, [entry[2] for entry in tries]), (0, [False, True]))
+        code, _, tries = self.on_tv("q", results=(busy,))
+        self.assertEqual((code, len(tries)), (0, 1))
+
+    def test_tv_says_what_went_wrong(self):
+        store.save(NETWORK)
+        for reason, text in (("unreachable", "did not answer"), ("refused", "did not show the code")):
+            code, output, _ = self.on_tv(results=(TVError(reason),))
+            self.assertEqual(code, 1)
+            self.assertIn(text, output)
+
+    def test_tv_needs_a_network_and_a_terminal(self):
+        code, output, tries = self.on_tv()
+        self.assertEqual((code, tries), (1, []))
+        self.assertIn("setup", output)
+        store.save(NETWORK)
+        code, _, tries = self.on_tv(keyboard=False)
+        self.assertEqual((code, tries), (1, []))
 
     def test_a_small_window_is_told_what_it_needs(self):
         store.save(NETWORK)

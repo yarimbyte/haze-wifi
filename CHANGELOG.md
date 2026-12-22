@@ -4,10 +4,12 @@ Versions follow semantic versioning. The version is in `VERSION` and in the git 
 
 ## Unreleased
 
-## 0.1.1
+## 0.2.0
 
-- The README starts with the ready programs, says how to show the code on a TV and how to add it to your own AI
-  assistant. The program itself is unchanged.
+- `HazeWifiTV.exe`, or `haze-wifi tv`, shows the code on a TV with Google TV, Android TV or Chromecast. Nothing is
+  installed on the TV and no port is opened on the computer.
+- `haze_wifi.tv` does the same for your own program.
+- The README starts with the ready programs and explains how to add the package to your own AI assistant.
 
 ## 0.1.0
 

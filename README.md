@@ -18,7 +18,7 @@ Your guest points the phone's camera at the screen and joins. Nobody reads a pas
 
 ### Windows
 
-Download both files from the [latest release](https://github.com/yarimbyte/haze-wifi/releases/latest).
+Download `HazeWifiSetup.exe` and `HazeWifi.exe` from the [latest release](https://github.com/yarimbyte/haze-wifi/releases/latest).
 
 1. Open `HazeWifiSetup.exe` once. It asks for the network name and the password.
 2. Open `HazeWifi.exe` when a guest comes.
@@ -36,19 +36,29 @@ curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWif
 
 ### On the TV
 
-haze-wifi does not connect to a TV by itself. Connect the computer to the TV with an HDMI cable, or mirror its screen, and
+For a TV with Google TV, Android TV or Chromecast, on the same network as the computer. Nothing is installed on the TV.
+
+1. Save your network once with `HazeWifiSetup.exe`, or `./haze-wifi/haze-wifi setup` on a Mac.
+2. Turn the TV on and open `HazeWifiTV.exe` from the same release, or run `./haze-wifi/haze-wifi tv` on a Mac.
+
+It finds the TV and puts the code on it in a few seconds. Press Enter to take it down; it goes away by itself after 10
+minutes. If an app is open on the TV, it asks before closing it.
+
+Another TV, such as Samsung or LG without Chromecast: connect the computer with an HDMI cable or mirror its screen, and
 open the code as usual.
 
 ### Good to know
 
 - The password is kept in Windows Credential Manager or the Mac's Keychain, never in a file.
 - The code is cleared when you press Enter and does not stay in the scroll history.
-- The code is only shown in a terminal window. When another program reads the output, it gets nothing.
+- On the computer, the code is only shown in a terminal window. When another program reads the output, it gets nothing.
 - The programs know WPA, WPA2, WPA3 and open networks. For an old WEP network use the Python package.
-- With Python, `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"` adds the same app as
+- With Python, `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.0"` adds the same app as
   the command `haze-wifi`.
 - `HazeWifi.exe forget` deletes the saved network.
-- It opens no network connection. Use your guest network: whoever scans the code can see its password.
+- `HazeWifi.exe` opens no network connection. `HazeWifiTV.exe` only talks to devices on your own network; the TV shows the
+  code with Google's picture app, which it may fetch from the internet.
+- Use your guest network: whoever scans the code can see its password.
 
 ## Add it to your own AI assistant
 
@@ -57,7 +67,7 @@ For assistants you write yourself, in Python 3.10 or newer. You need a place to 
 1. Install the package:
 
    ```sh
-   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"
+   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.0"
    ```
 
 2. Write one function. `read_password` and `show_picture` are yours: where you keep your secrets, and your screen.
@@ -82,6 +92,18 @@ give the picture to the model, a log or a file.
 - `Network` also takes `security="open"` or `"WEP"`, and `hidden=True`. A network that cannot exist raises
   `InvalidNetwork`; its `reason` is `name`, `password` or `security`.
 - `network.rows()` gives the code as rows of dark and light, for drawing it yourself.
+
+If your screen is a TV with Google TV, Android TV or Chromecast, the package can be your `show_picture` too:
+
+```python
+from haze_wifi import tv
+
+with tv.showing(network, tv.find()[0], seconds=120) as shown:
+    shown.ended.wait()  # two minutes on the TV, then it is taken down
+```
+
+Run it in the background of your assistant, so that the answer does not wait for it. `tv.TVError` says why a code is not on
+the TV: `unreachable`, `refused` or `busy`, when an app is open there and `interrupt=True` was not given.
 
 Our own assistant shows its guest network on the TV with this package. The TV app that puts the picture on the screen is
 our own and not part of this project.
