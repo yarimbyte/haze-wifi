@@ -26,7 +26,7 @@ Misafir telefonun kamerasını ekrana tutar ve bağlanır. Kimse şifre okumaz, 
 Programlar imzasız olduğu için Windows ilk açılışta uyarabilir: Ek bilgi, sonra Yine de çalıştır. Dosyaların özetleri
 `SHA256SUMS.txt` içinde.
 
-### Apple işlemcili Mac
+### Mac
 
 ```sh
 curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWifi-mac.tar.gz | tar xz

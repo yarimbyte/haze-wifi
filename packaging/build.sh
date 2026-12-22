@@ -5,8 +5,10 @@ set -eu
 rm -rf out/build out/dist out/assets
 mkdir -p out/assets
 build() {
-    pyinstaller --noconfirm --clean --onefile --console --copy-metadata haze-wifi --name "$1" \
-        --workpath out/build --specpath out/build --distpath out/dist "$2"
+    name=$1 script=$2
+    shift 2
+    pyinstaller --noconfirm --clean --onefile --console --copy-metadata haze-wifi --name "$name" \
+        --workpath out/build --specpath out/build --distpath out/dist "$@" "$script"
 }
 # Proves that the finished program reaches the password store. Only on GitHub's machines: elsewhere it would delete the
 # saved network.
@@ -16,7 +18,8 @@ check() {
 }
 case "$(uname -s)" in
     Darwin)
-        build haze-wifi packaging/show.py
+        # For Apple silicon and Intel in one file. The Python on the path has to hold both.
+        build haze-wifi packaging/show.py --target-architecture universal2
         python packaging/notices.py > out/dist/THIRD-PARTY-NOTICES.txt
         check ./out/dist/haze-wifi
         # An archive keeps the file executable. The folder keeps the license files out of the user's own folder.

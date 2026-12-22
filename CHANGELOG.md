@@ -7,6 +7,7 @@ Versions follow semantic versioning. The version is in `VERSION` and in the git 
 ## 0.2.1
 
 - The first sentence of the README and of `haze-wifi --help` says that the code can also be on a TV.
+- The Mac download also runs on Intel Macs.
 
 ## 0.2.0
 
