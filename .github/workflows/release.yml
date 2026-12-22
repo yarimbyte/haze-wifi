@@ -32,7 +32,8 @@ jobs:
     if: needs.version.outputs.new != ''
     strategy:
       matrix:
-        os: [windows-latest, macos-latest]
+        # An Intel Mac: jobs for the Apple silicon ones often wait until GitHub cancels them. The download runs on both.
+        os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
