@@ -1,0 +1,78 @@
+# A push to main with a new VERSION becomes the tag v<version> and a GitHub release with its CHANGELOG notes and
+# the downloads for Windows and Mac.
+name: release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version=$(cat VERSION)
+          released=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [ -n "$released" ]; then
+            echo "v$version is already released."
+          else
+            sh .github/scripts/release-notes.sh
+            echo "new=$version" >> "$GITHUB_OUTPUT"
+          fi
+  build:
+    needs: version
+    if: needs.version.outputs.new != ''
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: |
+          python -m pip install --require-hashes -r packaging/requirements.txt
+          python -m pip install --no-deps --no-build-isolation .
+          python -m unittest discover -s tests
+          sh packaging/build.sh
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.os }}
+          path: out/assets
+          if-no-files-found: error
+          retention-days: 1
+  release:
+    # Both downloads have to be there: a release never appears with one of them missing.
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ../assets
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.new }}
+        run: |
+          sh .github/scripts/release-notes.sh > ../notes.md
+          (cd ../assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "v$VERSION" ../assets/* --target "$GITHUB_SHA" --title "v$VERSION" --notes-file ../notes.md

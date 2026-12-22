@@ -1,0 +1,81 @@
+# 📶 haze-wifi
+
+[🇬🇧 English](../README.md)
+
+Misafirin Wi-Fi ağınıza bağlanması için QR kod gösterir.
+
+Misafir telefonun kamerasını ekrana tutar ve bağlanır. Kimse şifre okumaz, kimse şifre yazmaz.
+
+![Uydurma bir ağın QR kodunu gösteren terminal](images/terminal.png)
+
+## Kimin işine yarar?
+
+- Her misafire aynı uzun şifreyi okuyorsanız
+- Kodu gösterecek bir asistan ya da ev ekranı yapıyorsanız
+- Şifre kendi bilgisayarınızda kalsın istiyorsanız
+
+## Kendi asistanınızda ya da programınızda
+
+Python 3.10 ya da üstü:
+
+```sh
+pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.0"
+```
+
+```python
+from haze_wifi import Network
+
+network = Network("Misafir", password)   # şifreyi sırlarınızı tuttuğunuz yerden okuyun
+picture = network.png()                  # bellekte PNG: televizyon, web sayfası ya da sohbet kartı için
+```
+
+- `Network` ayrıca `security="open"` ya da `"WEP"` ve `hidden=True` alır. Var olamayacak bir ağ `InvalidNetwork` hatası
+  verir; `reason` alanı `name`, `password` ya da `security` olur.
+- `network.rows()` kodu koyu ve açık satırlar olarak verir, kendiniz çizebilirsiniz.
+- **Kodun içinde şifre vardır.** Resmi ekrana verin; yapay zekâ modeline, loga ya da dosyaya vermeyin.
+
+Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor.
+
+## Asistan olmadan
+
+### Windows
+
+[Son sürümden](https://github.com/yarimbyte/haze-wifi/releases/latest) iki dosyayı indirin.
+
+1. `HazeWifiSetup.exe` dosyasını bir kez açın. Ağ adını ve şifreyi sorar.
+2. Misafir gelince `HazeWifi.exe` dosyasını açın.
+
+Programlar imzasız olduğu için Windows ilk açılışta uyarabilir: Ek bilgi, sonra Yine de çalıştır. Dosyaların özetleri
+`SHA256SUMS.txt` içinde.
+
+### Apple işlemcili Mac
+
+```sh
+curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWifi-mac.tar.gz | tar xz
+./haze-wifi/haze-wifi setup
+./haze-wifi/haze-wifi
+```
+
+### Bilmekte fayda var
+
+- Şifre Windows Credential Manager'da ya da Mac'in Keychain'inde durur, dosyaya yazılmaz.
+- Kod Enter'a basınca silinir, ekran geçmişinde kalmaz.
+- Kod yalnızca terminal penceresinde görünür. Çıktıyı başka bir program okursa kod verilmez.
+- Programlar WPA, WPA2, WPA3 ve şifresiz ağları bilir. Eski WEP ağı için Python paketini kullanın.
+- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.1.0"` aynı uygulamayı
+  `haze-wifi` komutu olarak kurar.
+- `HazeWifi.exe forget` kayıtlı ağı siler.
+- İnternete ya da ağa bağlanmaz. Misafir ağınızı kullanın: kodu okutan şifreyi de görebilir.
+
+## Fikrin videosu
+
+<a href="https://www.youtube.com/shorts/aOjJ8Abkse0"><img src="https://i.ytimg.com/vi/aOjJ8Abkse0/oardefault.jpg" width="220" alt="Misafir Wi-Fi şifresini soruyor"></a>
+
+Resme dokununca YouTube'da açılır.
+
+## Katılmak
+
+Hata bulduysanız ya da fikriniz varsa Türkçe ya da İngilizce issue açın. Değişenler [CHANGELOG.md](../CHANGELOG.md)
+dosyasında. Lisans [Apache License 2.0](../LICENSE). QR kodu [segno](https://github.com/heuer/segno) üretir.
+
+Diğer projeler ve videolar: [yarimbyte](https://github.com/yarimbyte) · [YouTube](https://www.youtube.com/@yarimbyte) · [Instagram](https://www.instagram.com/yarimbyte)

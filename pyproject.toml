@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "haze-wifi"
+dynamic = ["version"]
+description = "Shows a QR code that lets a guest join your Wi-Fi"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "yarimbyte" }]
+dependencies = ["segno>=1.6.6,<2"]
+
+[project.optional-dependencies]
+# Only the terminal app keeps a network; a program that brings its own needs none of this.
+app = ["keyring>=25,<26"]
+
+[project.scripts]
+haze-wifi = "haze_wifi.app:main"
+
+[project.urls]
+Source = "https://github.com/yarimbyte/haze-wifi"
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+haze_wifi = ["py.typed"]
