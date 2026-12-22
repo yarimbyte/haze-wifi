@@ -19,7 +19,7 @@ Your guest points the phone's camera at the screen and joins. Nobody reads a pas
 Python 3.10 or newer:
 
 ```sh
-pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.0"
+pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"
 ```
 
 ```python
@@ -34,7 +34,8 @@ picture = network.png()                # a PNG in memory, for a TV, a web page o
 - `network.rows()` gives the code as rows of dark and light, for drawing it yourself.
 - **The code contains the password.** Give the picture to the screen, not to the AI model, a log or a file.
 
-Our own assistant shows its guest network on the TV with this package.
+Our own assistant shows its guest network on the TV with this package. The TV app that puts the picture on the screen is
+our own and not part of this project.
 
 ## Without an assistant
 
@@ -56,13 +57,18 @@ curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWif
 ./haze-wifi/haze-wifi
 ```
 
+### On the TV
+
+haze-wifi does not connect to a TV by itself. Connect the computer to the TV with an HDMI cable, or mirror its screen, and
+open the code as usual.
+
 ### Good to know
 
 - The password is kept in Windows Credential Manager or the Mac's Keychain, never in a file.
 - The code is cleared when you press Enter and does not stay in the scroll history.
 - The code is only shown in a terminal window. When another program reads the output, it gets nothing.
 - The programs know WPA, WPA2, WPA3 and open networks. For an old WEP network use the Python package.
-- With Python, `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.1.0"` adds the same app as
+- With Python, `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"` adds the same app as
   the command `haze-wifi`.
 - `HazeWifi.exe forget` deletes the saved network.
 - It opens no network connection. Use your guest network: whoever scans the code can see its password.

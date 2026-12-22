@@ -4,6 +4,10 @@ Versions follow semantic versioning. The version is in `VERSION` and in the git 
 
 ## Unreleased
 
+## 0.1.1
+
+- The README says how to show the code on a TV. The program itself is unchanged.
+
 ## 0.1.0
 
 First version.

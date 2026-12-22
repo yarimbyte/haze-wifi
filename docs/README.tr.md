@@ -19,7 +19,7 @@ Misafir telefonun kamerasını ekrana tutar ve bağlanır. Kimse şifre okumaz, 
 Python 3.10 ya da üstü:
 
 ```sh
-pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.0"
+pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"
 ```
 
 ```python
@@ -34,7 +34,8 @@ picture = network.png()                  # bellekte PNG: televizyon, web sayfas�
 - `network.rows()` kodu koyu ve açık satırlar olarak verir, kendiniz çizebilirsiniz.
 - **Kodun içinde şifre vardır.** Resmi ekrana verin; yapay zekâ modeline, loga ya da dosyaya vermeyin.
 
-Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor.
+Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor. Resmi ekrana koyan televizyon uygulaması bize ait, bu
+projenin parçası değil.
 
 ## Asistan olmadan
 
@@ -56,13 +57,18 @@ curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWif
 ./haze-wifi/haze-wifi
 ```
 
+### Televizyonda
+
+haze-wifi televizyona kendisi bağlanmaz. Bilgisayarı HDMI kablosuyla televizyona bağlayın ya da ekranını yansıtın, sonra
+kodu her zamanki gibi açın.
+
 ### Bilmekte fayda var
 
 - Şifre Windows Credential Manager'da ya da Mac'in Keychain'inde durur, dosyaya yazılmaz.
 - Kod Enter'a basınca silinir, ekran geçmişinde kalmaz.
 - Kod yalnızca terminal penceresinde görünür. Çıktıyı başka bir program okursa kod verilmez.
 - Programlar WPA, WPA2, WPA3 ve şifresiz ağları bilir. Eski WEP ağı için Python paketini kullanın.
-- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.1.0"` aynı uygulamayı
+- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"` aynı uygulamayı
   `haze-wifi` komutu olarak kurar.
 - `HazeWifi.exe forget` kayıtlı ağı siler.
 - İnternete ya da ağa bağlanmaz. Misafir ağınızı kullanın: kodu okutan şifreyi de görebilir.
