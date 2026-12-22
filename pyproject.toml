@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "haze-wifi"
 dynamic = ["version"]
-description = "Shows a QR code that lets a guest join your Wi-Fi"
+description = "Shows a QR code on your computer or TV that lets a guest join your Wi-Fi"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"

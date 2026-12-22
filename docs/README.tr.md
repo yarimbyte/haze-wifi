@@ -2,7 +2,7 @@
 
 [🇬🇧 English](../README.md)
 
-Misafirin Wi-Fi ağınıza bağlanması için QR kod gösterir.
+Misafirin Wi-Fi ağınıza bağlanması için bilgisayarda ya da televizyonda QR kod gösterir.
 
 Misafir telefonun kamerasını ekrana tutar ve bağlanır. Kimse şifre okumaz, kimse şifre yazmaz.
 
@@ -42,11 +42,11 @@ kurulmaz.
 1. Ağınızı bir kez `HazeWifiSetup.exe` ile, Mac'te `./haze-wifi/haze-wifi setup` ile kaydedin.
 2. Televizyonu açın, sonra aynı sürümdeki `HazeWifiTV.exe` dosyasını açın. Mac'te `./haze-wifi/haze-wifi tv` yazın.
 
-Televizyonu bulur ve kodu birkaç saniyede ekrana getirir. Enter'a basınca ya da pencereyi
-kapatınca kod kalkar. Program açık kaldıkça 10 dakika sonra kendiliğinden de kalkar. Televizyonda bir uygulama açıksa kapatmadan önce sorar.
+Televizyonu bulur ve kodu birkaç saniyede ekrana getirir. Enter'a basınca ya da pencereyi kapatınca kod kalkar. Program
+açık kaldıkça 10 dakika sonra kendiliğinden de kalkar. Televizyonda bir uygulama açıksa kapatmadan önce sorar.
 
-Chromecast'i olmayan Samsung ya da LG gibi bir televizyonda bilgisayarı HDMI kablosuyla bağlayın ya da ekranını yansıtın,
-sonra kodu her zamanki gibi açın.
+Chromecast'i olmayan Samsung ya da LG gibi bir televizyonda bilgisayarı HDMI kablosuyla bağlayın ya da ekranını
+yansıtın, sonra kodu her zamanki gibi açın.
 
 ### Bilmekte fayda var
 
@@ -54,7 +54,7 @@ sonra kodu her zamanki gibi açın.
 - Kod Enter'a basınca silinir, ekran geçmişinde kalmaz.
 - Kod bilgisayarda yalnızca terminal penceresinde görünür. Çıktıyı başka bir program okursa kod verilmez.
 - Programlar WPA, WPA2, WPA3 ve şifresiz ağları bilir. Eski WEP ağı için Python paketini kullanın.
-- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.0"` aynı uygulamayı
+- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.1"` aynı uygulamayı
   `haze-wifi` komutu olarak kurar.
 - `HazeWifi.exe forget` kayıtlı ağı siler.
 - `HazeWifi.exe` ağa bağlanmaz. `HazeWifiTV.exe` yalnızca kendi ağınızdaki cihazlarla konuşur; televizyon kodu Google'ın
@@ -69,7 +69,7 @@ sayfası.
 1. Paketi kurun:
 
    ```sh
-   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.0"
+   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.1"
    ```
 
 2. Tek bir fonksiyon yazın. `read_password` ve `show_picture` sizin: sırlarınızı tuttuğunuz yer ve ekranınız.
@@ -106,11 +106,12 @@ for home_tv in tv.find()[:1]:
 ```
 
 Bunu asistanınızın arka planında çalıştırın, cevap beklemesin; ama bitmesine izin verin: zorla kapatılan program kodu
-televizyonda bırakır. Televizyon kodun kalktığını doğrulayınca `shown.removed` değeri `True` olur. Kod ekrana gelmezse nedenini `tv.TVError` söyler:
-`unreachable`, `refused` ya da `busy` (televizyonda bir uygulama açık ve `interrupt=True` verilmemiş).
+televizyonda bırakır. Televizyon kodun kalktığını doğrulayınca `shown.removed` değeri `True` olur. Kod ekrana gelmezse
+nedenini `tv.TVError` söyler: `unreachable`, `refused` ya da `busy` (televizyonda bir uygulama açık ve `interrupt=True`
+verilmemiş).
 
-Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor. Resmi ekrana koyan televizyon uygulaması bize ait, bu
-projenin parçası değil.
+Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor. Resmi ekrana koyan televizyon uygulaması bize ait,
+bu projenin parçası değil.
 
 ## Fikrin videosu
 
