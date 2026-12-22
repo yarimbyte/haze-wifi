@@ -14,30 +14,7 @@ Misafir telefonun kamerasını ekrana tutar ve bağlanır. Kimse şifre okumaz, 
 - Kodu gösterecek bir asistan ya da ev ekranı yapıyorsanız
 - Şifre kendi bilgisayarınızda kalsın istiyorsanız
 
-## Kendi asistanınızda ya da programınızda
-
-Python 3.10 ya da üstü:
-
-```sh
-pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"
-```
-
-```python
-from haze_wifi import Network
-
-network = Network("Misafir", password)   # şifreyi sırlarınızı tuttuğunuz yerden okuyun
-picture = network.png()                  # bellekte PNG: televizyon, web sayfası ya da sohbet kartı için
-```
-
-- `Network` ayrıca `security="open"` ya da `"WEP"` ve `hidden=True` alır. Var olamayacak bir ağ `InvalidNetwork` hatası
-  verir; `reason` alanı `name`, `password` ya da `security` olur.
-- `network.rows()` kodu koyu ve açık satırlar olarak verir, kendiniz çizebilirsiniz.
-- **Kodun içinde şifre vardır.** Resmi ekrana verin; yapay zekâ modeline, loga ya da dosyaya vermeyin.
-
-Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor. Resmi ekrana koyan televizyon uygulaması bize ait, bu
-projenin parçası değil.
-
-## Asistan olmadan
+## Bilgisayarınızda kullanın
 
 ### Windows
 
@@ -72,6 +49,43 @@ kodu her zamanki gibi açın.
   `haze-wifi` komutu olarak kurar.
 - `HazeWifi.exe forget` kayıtlı ağı siler.
 - İnternete ya da ağa bağlanmaz. Misafir ağınızı kullanın: kodu okutan şifreyi de görebilir.
+
+## Kendi yapay zekâ asistanınıza ekleyin
+
+Python 3.10 ya da üstüyle kendi yazdığınız asistanlar için. Resim gösterecek bir yeriniz olmalı: televizyon, tablet, web
+sayfası.
+
+1. Paketi kurun:
+
+   ```sh
+   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"
+   ```
+
+2. Tek bir fonksiyon yazın. `read_password` ve `show_picture` sizin: sırlarınızı tuttuğunuz yer ve ekranınız.
+
+   ```python
+   from haze_wifi import Network
+
+
+   def show_guest_wifi():
+       """Misafir Wi-Fi kodunu ekranda gösterir. Misafir Wi-Fi isteyince kullan."""
+       network = Network("Misafir", read_password())
+       show_picture(network.png())  # bellekte PNG
+       return "Kod ekranda."
+   ```
+
+3. Fonksiyonu yapay zekâ modelinize araç (tool) olarak verin; nasıl verileceği kullandığınız kütüphanede yazar. Biri
+   "misafire Wi-Fi lazım" deyince model bu fonksiyonu çağırır.
+
+**Kodun içinde şifre vardır.** Fonksiyon resmi ekrana, modele ise yalnızca bir cümle verir. Resmi modele, loga ya da
+dosyaya vermeyin.
+
+- `Network` ayrıca `security="open"` ya da `"WEP"` ve `hidden=True` alır. Var olamayacak bir ağ `InvalidNetwork` hatası
+  verir; `reason` alanı `name`, `password` ya da `security` olur.
+- `network.rows()` kodu koyu ve açık satırlar olarak verir, kendiniz çizebilirsiniz.
+
+Kendi asistanımız misafir ağını televizyonda bu paketle gösteriyor. Resmi ekrana koyan televizyon uygulaması bize ait, bu
+projenin parçası değil.
 
 ## Fikrin videosu
 

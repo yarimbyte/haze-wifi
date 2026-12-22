@@ -6,7 +6,8 @@ Versions follow semantic versioning. The version is in `VERSION` and in the git 
 
 ## 0.1.1
 
-- The README says how to show the code on a TV. The program itself is unchanged.
+- The README starts with the ready programs, says how to show the code on a TV and how to add it to your own AI
+  assistant. The program itself is unchanged.
 
 ## 0.1.0
 

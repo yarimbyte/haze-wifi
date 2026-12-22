@@ -14,30 +14,7 @@ Your guest points the phone's camera at the screen and joins. Nobody reads a pas
 - You are building an assistant or a home screen that should show the code
 - You want the password to stay on your own computer
 
-## In your own assistant or program
-
-Python 3.10 or newer:
-
-```sh
-pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"
-```
-
-```python
-from haze_wifi import Network
-
-network = Network("Guest", password)   # read the password from where you keep your secrets
-picture = network.png()                # a PNG in memory, for a TV, a web page or a chat card
-```
-
-- `Network` also takes `security="open"` or `"WEP"`, and `hidden=True`. A network that cannot exist raises
-  `InvalidNetwork`; its `reason` is `name`, `password` or `security`.
-- `network.rows()` gives the code as rows of dark and light, for drawing it yourself.
-- **The code contains the password.** Give the picture to the screen, not to the AI model, a log or a file.
-
-Our own assistant shows its guest network on the TV with this package. The TV app that puts the picture on the screen is
-our own and not part of this project.
-
-## Without an assistant
+## Use it on your computer
 
 ### Windows
 
@@ -72,6 +49,42 @@ open the code as usual.
   the command `haze-wifi`.
 - `HazeWifi.exe forget` deletes the saved network.
 - It opens no network connection. Use your guest network: whoever scans the code can see its password.
+
+## Add it to your own AI assistant
+
+For assistants you write yourself, in Python 3.10 or newer. You need a place to show a picture: a TV, a tablet, a web page.
+
+1. Install the package:
+
+   ```sh
+   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.1.1"
+   ```
+
+2. Write one function. `read_password` and `show_picture` are yours: where you keep your secrets, and your screen.
+
+   ```python
+   from haze_wifi import Network
+
+
+   def show_guest_wifi():
+       """Shows the guest Wi-Fi code on the screen. Use it when a guest asks for the Wi-Fi."""
+       network = Network("Guest", read_password())
+       show_picture(network.png())  # a PNG in memory
+       return "The code is on the screen."
+   ```
+
+3. Give the function to your AI model as a tool, the way your library does it. When someone says "a guest needs the Wi-Fi",
+   the model calls it.
+
+**The code contains the password.** The function gives the picture to the screen and only a sentence to the model. Do not
+give the picture to the model, a log or a file.
+
+- `Network` also takes `security="open"` or `"WEP"`, and `hidden=True`. A network that cannot exist raises
+  `InvalidNetwork`; its `reason` is `name`, `password` or `security`.
+- `network.rows()` gives the code as rows of dark and light, for drawing it yourself.
+
+Our own assistant shows its guest network on the TV with this package. The TV app that puts the picture on the screen is
+our own and not part of this project.
 
 ## The idea in a video
 
