@@ -26,7 +26,7 @@ Download `HazeWifiSetup.exe` and `HazeWifi.exe` from the [latest release](https:
 The programs are not signed, so Windows may warn at the first start: choose More info, then Run anyway. The hashes of
 the files are in `SHA256SUMS.txt`.
 
-### Mac with Apple silicon
+### Mac
 
 ```sh
 curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWifi-mac.tar.gz | tar xz
