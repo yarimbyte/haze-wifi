@@ -4,6 +4,10 @@ Versions follow semantic versioning. The version is in `VERSION` and in the git 
 
 ## Unreleased
 
+## 0.2.1
+
+- The first sentence of the README and of `haze-wifi --help` says that the code can also be on a TV.
+
 ## 0.2.0
 
 - `HazeWifiTV.exe`, or `haze-wifi tv`, shows the code on a TV with Google TV, Android TV or Chromecast. Nothing is

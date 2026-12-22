@@ -319,7 +319,9 @@ def _run(command: str, texts: dict[str, str]) -> int:
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="haze-wifi", description="Shows a QR code that lets a guest join your Wi-Fi.")
+    parser = argparse.ArgumentParser(
+        prog="haze-wifi", description="Shows a QR code on your computer or TV that lets a guest join your Wi-Fi."
+    )
     parser.add_argument("command", nargs="?", choices=tuple(_COMMANDS), default="show", help="default: show")
     parser.add_argument("--version", action="version", version=version("haze-wifi"))
     command = parser.parse_args(arguments).command
