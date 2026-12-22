@@ -253,7 +253,17 @@ class ShowingTest(unittest.TestCase):
             self.assertIs(shown.removed, False)
 
     def test_an_odd_message_takes_the_code_down(self):
-        deep = '{"type": "X", "a": ' + "[" * 100000 + "]" * 100000 + "}"
+        # How deep is too deep differs between computers, so the reader gives up on this one by order.
+        deep, read = '{"type": "DEEP"}', json.loads
+
+        def loads(text, **options):
+            if "DEEP" in str(text):
+                raise RecursionError
+            return read(text, **options)
+
+        patch = mock.patch.object(tv.json, "loads", loads)
+        patch.start()
+        self.addCleanup(patch.stop)
         apps = '{"type": "RECEIVER_STATUS", "status": {"applications": 5}}'
         for text in ("{", "[]", deep, apps, '{"type": "RECEIVER_STATUS", "status": 5}'):
             fake = self.fake()
