@@ -2,7 +2,7 @@
 
 [🇹🇷 Türkçe](docs/README.tr.md)
 
-Shows a QR code that lets a guest join your Wi-Fi.
+Shows a QR code on your computer or TV that lets a guest join your Wi-Fi.
 
 Your guest points the phone's camera at the screen and joins. Nobody reads a password out loud or types it.
 
@@ -41,8 +41,8 @@ For a TV with Google TV, Android TV or Chromecast, on the same network as the co
 1. Save your network once with `HazeWifiSetup.exe`, or `./haze-wifi/haze-wifi setup` on a Mac.
 2. Turn the TV on and open `HazeWifiTV.exe` from the same release, or run `./haze-wifi/haze-wifi tv` on a Mac.
 
-It finds the TV and puts the code on it in a few seconds. Press Enter or close the window to take it down;
-while the program is open, it also goes away by itself after 10 minutes. If an app is open on the TV, it asks before closing it.
+It finds the TV and puts the code on it in a few seconds. Press Enter or close the window to take it down; while the
+program is open, it also goes away by itself after 10 minutes. If an app is open on the TV, it asks before closing it.
 
 Another TV, such as Samsung or LG without Chromecast: connect the computer with an HDMI cable or mirror its screen, and
 open the code as usual.
@@ -53,7 +53,7 @@ open the code as usual.
 - The code is cleared when you press Enter and does not stay in the scroll history.
 - On the computer, the code is only shown in a terminal window. When another program reads the output, it gets nothing.
 - The programs know WPA, WPA2, WPA3 and open networks. For an old WEP network use the Python package.
-- With Python, `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.0"` adds the same app as
+- With Python, `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.1"` adds the same app as
   the command `haze-wifi`.
 - `HazeWifi.exe forget` deletes the saved network.
 - `HazeWifi.exe` opens no network connection. `HazeWifiTV.exe` only talks to devices on your own network; the TV shows the
@@ -62,12 +62,13 @@ open the code as usual.
 
 ## Add it to your own AI assistant
 
-For assistants you write yourself, in Python 3.10 or newer. You need a place to show a picture: a TV, a tablet, a web page.
+For assistants you write yourself, in Python 3.10 or newer. You need a place to show a picture: a TV, a tablet, a web
+page.
 
 1. Install the package:
 
    ```sh
-   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.0"
+   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.1"
    ```
 
 2. Write one function. `read_password` and `show_picture` are yours: where you keep your secrets, and your screen.
@@ -86,8 +87,8 @@ For assistants you write yourself, in Python 3.10 or newer. You need a place to 
 3. Give the function to your AI model as a tool, the way your library does it. When someone says "a guest needs the Wi-Fi",
    the model calls it.
 
-**The code contains the password.** The function gives the picture to the screen and only a sentence to the model. Do not
-give the picture to the model, a log or a file.
+**The code contains the password.** The function gives the picture to the screen and only a sentence to the model. Do
+not give the picture to the model, a log or a file.
 
 - `Network` also takes `security="open"` or `"WEP"`, and `hidden=True`. A network that cannot exist raises
   `InvalidNetwork`; its `reason` is `name`, `password` or `security`.
@@ -103,9 +104,10 @@ for home_tv in tv.find()[:1]:
         shown.ended.wait()  # two minutes on the TV, then it is taken down
 ```
 
-Run it in the background of your assistant, so that the answer does not wait for it, but let it finish: a process that is
-killed leaves the code on the TV. `shown.removed` is `True` once the TV has confirmed that the code is gone. `tv.TVError` says why a code is not on
-the TV: `unreachable`, `refused` or `busy`, when an app is open there and `interrupt=True` was not given.
+Run it in the background of your assistant, so that the answer does not wait for it, but let it finish: a process that
+is killed leaves the code on the TV. `shown.removed` is `True` once the TV has confirmed that the code is gone.
+`tv.TVError` says why a code is not on the TV: `unreachable`, `refused` or `busy`, when an app is open there and
+`interrupt=True` was not given.
 
 Our own assistant shows its guest network on the TV with this package. The TV app that puts the picture on the screen is
 our own and not part of this project.
