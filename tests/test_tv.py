@@ -29,7 +29,7 @@ class FakeTV:
 
     def __init__(self, app=None, launch=True, load="PAUSED", closing=0, deaf=0):
         self.app, self.launch, self.load = app, launch, load
-        self.stuck, self.cancels, self.slow = False, False, 0
+        self.stuck, self.cancels, self.slow, self.refusing = False, False, 0, False
         self.closing, self.deaf = closing, deaf  # how many launches fail and how many pictures get no answer
         self.seen, self.sockets = [], []
         self.pong = threading.Event()
@@ -87,7 +87,9 @@ class FakeTV:
     def _answer(self, message):
         self.seen.append(message)
         kind, request = message["type"], message.get("requestId")
-        if kind == "GET_STATUS":
+        if kind == "GET_STATUS" and self.refusing:
+            self.tell(tv._RECEIVER_SPACE, {"type": "INVALID_REQUEST", "requestId": request})
+        elif kind == "GET_STATUS":
             self.tell(tv._HEARTBEAT, {"type": "PING"})
             self.status(request)
         elif kind == "PONG":
@@ -173,13 +175,26 @@ class ShowingTest(unittest.TestCase):
             self.assertEqual(fake.app["sessionId"], "s")
 
     def test_an_app_opened_in_the_meantime_is_left_alone(self):
-        fake = self.fake()
-        with tv.showing(NETWORK, HOME) as shown:
-            fake.app = YOUTUBE
-            fake.status()
-            self.assertTrue(shown.ended.wait(5))
+        same_google_app = {**YOUTUBE, "appId": tv._PICTURE_APP}
+        for other in (YOUTUBE, same_google_app):
+            for told in (True, False):
+                fake = self.fake()
+                with self.subTest(other["appId"], told=told), tv.showing(NETWORK, HOME) as shown:
+                    fake.app = other
+                    if told:
+                        fake.status()
+                        self.assertTrue(shown.ended.wait(5))
+                self.assertEqual(fake.app, other)
+                self.assertNotIn("STOP", fake.types())
+
+    def test_leaving_before_anything_was_sent_changes_nothing(self):
+        fake = self.fake(app=YOUTUBE)
+        shown = tv.showing(NETWORK, HOME, interrupt=True)
+        shown.close()
+        with self.assertRaises(tv.TVError), shown:
+            self.fail("the code counts as shown")
         self.assertEqual(fake.app, YOUTUBE)
-        self.assertNotIn("STOP", fake.types())
+        self.assertIsNone(shown.removed)
 
     def test_a_tv_that_is_still_closing_an_app_is_asked_again(self):
         fake = self.fake(closing=1)
@@ -227,14 +242,14 @@ class ShowingTest(unittest.TestCase):
         self.assertIs(shown.removed, True)
 
     def test_a_removal_the_tv_does_not_confirm_is_not_claimed(self):
-        self.impatient()
-        for trouble in ("stuck", "gone"):
+        for trouble in ("stuck", "gone", "refusing"):
             fake = self.fake()
             with self.subTest(trouble), tv.showing(NETWORK, HOME) as shown:
-                if trouble == "stuck":
-                    fake.stuck = True
-                else:
+                self.impatient()
+                if trouble == "gone":
                     fake.close()
+                else:
+                    fake.stuck, fake.refusing = True, trouble == "refusing"
             self.assertIs(shown.removed, False)
 
     def test_an_odd_message_takes_the_code_down(self):

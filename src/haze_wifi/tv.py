@@ -211,7 +211,7 @@ class Showing:
         self._until = 0.0
         self._error: TVError | None = None
         self._launched_at: float | None = None
-        self._opened = False
+        self._session: str | None = None
         self._before: set[str] = set()
         # One thread does all of it, from the first message to taking the code down: whatever interrupts the program's
         # own thread, at any moment, cannot leave a step out.
@@ -272,10 +272,12 @@ class Showing:
 
     def _put_up(self, link: _Link) -> None:
         link.connect(_RECEIVER)
-        apps = _applications(link.ask(_RECEIVER_SPACE, {"type": "GET_STATUS"}))
+        apps = _applications(link.ask_status())
         open_app = next((app for app in apps if not app.get("isIdleScreen")), None)
         if open_app is not None and not self._interrupt:
             raise TVError("busy", _printable(str(open_app.get("displayName", ""))) or "?")
+        if self._stop.is_set():  # left before anything was sent: what is open on the TV stays
+            raise TVError("refused")
         self._before = {str(app.get("sessionId")) for app in apps}
         for app in apps:
             if app.get("appId") == _PICTURE_APP:  # someone else's picture: ours gets a session of its own
@@ -287,11 +289,13 @@ class Showing:
         self._load(link, transport)
 
     def _ours(self, message: dict[str, Any]) -> list[dict[str, Any]]:
-        return [
-            app
-            for app in _applications(message)
-            if app.get("appId") == _PICTURE_APP and str(app.get("sessionId")) not in self._before
-        ]
+        """Our app, by its session once that is known: others show pictures and videos with the same Google app."""
+        apps = [app for app in _applications(message) if app.get("appId") == _PICTURE_APP]
+        if self._session is None:
+            apps = [app for app in apps if str(app.get("sessionId")) not in self._before][:1]
+            if apps:
+                self._session = str(apps[0].get("sessionId"))
+        return [app for app in apps if str(app.get("sessionId")) == self._session]
 
     def _next(self, link: _Link, end: float) -> dict[str, Any] | None:
         """The next message, or ``None`` when none came by ``end`` or the code is not wanted any more."""
@@ -316,7 +320,6 @@ class Showing:
                 self._launched_at = time.monotonic()
                 link.send(_RECEIVER_SPACE, {**launch, "requestId": link.next_id()})
             for app in self._ours(message):
-                self._opened = True
                 if app.get("transportId"):
                     return str(app["transportId"])
         raise TVError("refused")
@@ -375,10 +378,10 @@ class Showing:
             link.connect(_RECEIVER)
             end = time.monotonic() + _ANSWER_SECONDS
             while time.monotonic() < end:
-                ours = self._ours(link.ask(_RECEIVER_SPACE, {"type": "GET_STATUS"}))
-                if ours:
-                    self._opened = True
-                elif self._opened or time.monotonic() >= (self._launched_at or 0) + _LATE_SECONDS:
+                ours = self._ours(link.ask_status())
+                if not ours and (
+                    self._session is not None or time.monotonic() >= (self._launched_at or 0) + _LATE_SECONDS
+                ):
                     return True  # before that, the app may still be on its way
                 for app in ours:
                     stop = {"type": "STOP", "sessionId": app.get("sessionId"), "requestId": link.next_id()}
@@ -468,12 +471,16 @@ class _Link:
         self._socket.settimeout(5)
         self._socket.sendall(_pack("sender-0", destination, space, json.dumps(payload)))
 
-    def ask(self, space: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def ask_status(self) -> dict[str, Any]:
         wanted = self.next_id()
-        self.send(space, {**payload, "requestId": wanted})
+        self.send(_RECEIVER_SPACE, {"type": "GET_STATUS", "requestId": wanted})
         end = time.monotonic() + _ANSWER_SECONDS
         while time.monotonic() < end and (message := self.receive(end)) is not None:
             if message.get("requestId") == wanted:
+                if (
+                    message.get("type") != "RECEIVER_STATUS"
+                ):  # an error is not an answer, least of all "nothing is open"
+                    break
                 return message
         raise TVError("unreachable")
 
