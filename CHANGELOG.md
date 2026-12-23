@@ -4,6 +4,10 @@ Versions follow semantic versioning. The version is in `VERSION` and in the git 
 
 ## Unreleased
 
+## 0.2.2
+
+- The README says what each command does on a Mac. The programs are the same as in 0.2.1.
+
 ## 0.2.1
 
 - The first sentence of the README and of `haze-wifi --help` says that the code can also be on a TV.
