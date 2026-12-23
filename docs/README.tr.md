@@ -31,8 +31,15 @@ Programlar imzasız olduğu için Windows ilk açılışta uyarabilir: Ek bilgi,
 ```sh
 curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWifi-mac.tar.gz | tar xz
 ./haze-wifi/haze-wifi setup
-./haze-wifi/haze-wifi
 ```
+
+`setup` ağ adını ve şifreyi sorar. Yalnızca bir kez gerekir. Sonrası:
+
+| Komut | Ne yapar |
+|---|---|
+| `./haze-wifi/haze-wifi` | Kodu terminalde gösterir |
+| `./haze-wifi/haze-wifi tv` | Kodu [televizyonda](#televizyonda) gösterir |
+| `./haze-wifi/haze-wifi forget` | Kayıtlı ağı siler |
 
 ### Televizyonda
 

@@ -31,8 +31,15 @@ the files are in `SHA256SUMS.txt`.
 ```sh
 curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWifi-mac.tar.gz | tar xz
 ./haze-wifi/haze-wifi setup
-./haze-wifi/haze-wifi
 ```
+
+`setup` asks for the network name and the password. You need it only once. After that:
+
+| Command | What it does |
+|---|---|
+| `./haze-wifi/haze-wifi` | Shows the code in the terminal |
+| `./haze-wifi/haze-wifi tv` | Shows the code [on the TV](#on-the-tv) |
+| `./haze-wifi/haze-wifi forget` | Deletes the saved network |
 
 ### On the TV
 
