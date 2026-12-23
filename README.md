@@ -60,7 +60,7 @@ open the code as usual.
 - The code is cleared when you press Enter and does not stay in the scroll history.
 - On the computer, the code is only shown in a terminal window. When another program reads the output, it gets nothing.
 - The programs know WPA, WPA2, WPA3 and open networks. For an old WEP network use the Python package.
-- With Python, `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.1"` adds the same app as
+- With Python, `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.2"` adds the same app as
   the command `haze-wifi`.
 - `HazeWifi.exe forget` deletes the saved network.
 - `HazeWifi.exe` opens no network connection. `HazeWifiTV.exe` only talks to devices on your own network; the TV shows the
@@ -75,7 +75,7 @@ page.
 1. Install the package:
 
    ```sh
-   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.1"
+   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.2"
    ```
 
 2. Write one function. `read_password` and `show_picture` are yours: where you keep your secrets, and your screen.
