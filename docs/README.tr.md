@@ -31,8 +31,15 @@ Programlar imzasız olduğu için Windows ilk açılışta uyarabilir: Ek bilgi,
 ```sh
 curl -fL https://github.com/yarimbyte/haze-wifi/releases/latest/download/HazeWifi-mac.tar.gz | tar xz
 ./haze-wifi/haze-wifi setup
-./haze-wifi/haze-wifi
 ```
+
+`setup` ağ adını ve şifreyi sorar. Yalnızca bir kez gerekir. Sonrası:
+
+| Komut | Ne yapar |
+|---|---|
+| `./haze-wifi/haze-wifi` | Kodu terminalde gösterir |
+| `./haze-wifi/haze-wifi tv` | Kodu [televizyonda](#televizyonda) gösterir |
+| `./haze-wifi/haze-wifi forget` | Kayıtlı ağı siler |
 
 ### Televizyonda
 
@@ -54,7 +61,7 @@ yansıtın, sonra kodu her zamanki gibi açın.
 - Kod Enter'a basınca silinir, ekran geçmişinde kalmaz.
 - Kod bilgisayarda yalnızca terminal penceresinde görünür. Çıktıyı başka bir program okursa kod verilmez.
 - Programlar WPA, WPA2, WPA3 ve şifresiz ağları bilir. Eski WEP ağı için Python paketini kullanın.
-- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.1"` aynı uygulamayı
+- Python varsa `pip install "haze-wifi[app] @ git+https://github.com/yarimbyte/haze-wifi@v0.2.2"` aynı uygulamayı
   `haze-wifi` komutu olarak kurar.
 - `HazeWifi.exe forget` kayıtlı ağı siler.
 - `HazeWifi.exe` ağa bağlanmaz. `HazeWifiTV.exe` yalnızca kendi ağınızdaki cihazlarla konuşur; televizyon kodu Google'ın
@@ -69,7 +76,7 @@ sayfası.
 1. Paketi kurun:
 
    ```sh
-   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.1"
+   pip install "haze-wifi @ git+https://github.com/yarimbyte/haze-wifi@v0.2.2"
    ```
 
 2. Tek bir fonksiyon yazın. `read_password` ve `show_picture` sizin: sırlarınızı tuttuğunuz yer ve ekranınız.
